@@ -19,7 +19,10 @@ const SeekBar = ({ className, time, duration, buffered, onSeekRequested, onPlayR
     const { t } = useTranslation();
     const minimum = live && seekable ? liveTiming.start : 0;
     const maximum = live ? seekable ? liveTiming.end : 100 : duration;
-    const disabled = !seekable || !Number.isFinite(time) || !Number.isFinite(maximum) || maximum <= minimum;
+    const positionKnown = Number.isFinite(time) && Number.isFinite(maximum) && maximum > minimum;
+    const disabled = !seekable || !positionKnown;
+    // Show playback progress without seeking, e.g. for a party guest without Seek permission.
+    const readOnly = disabled && positionKnown && !live;
     const routeFocused = useRouteFocused();
     const sliderRef = React.useRef(null);
     const [seekTime, setSeekTime] = React.useState(null);
@@ -89,9 +92,9 @@ const SeekBar = ({ className, time, duration, buffered, onSeekRequested, onPlayR
             </div>
             <div ref={sliderRef} className={styles['slider-wrapper']} onMouseMove={onMouseMove} onMouseLeave={onMouseLeave}>
                 <Slider
-                    className={classnames(styles['slider'], { 'active': seekTime !== null, [styles['live-slider']]: live })}
+                    className={classnames(styles['slider'], { 'active': seekTime !== null, [styles['live-slider']]: live, [styles['read-only-slider']]: readOnly })}
                     value={
-                        !disabled ?
+                        !disabled || readOnly ?
                             currentTime
                             :
                             live ?

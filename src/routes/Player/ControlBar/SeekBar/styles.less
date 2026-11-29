@@ -83,7 +83,8 @@
     .slider {
         height: 100%;
 
-        &.live-slider:global(.disabled) {
+        &.live-slider:global(.disabled),
+        &.read-only-slider:global(.disabled) {
             opacity: 1;
 
             .slider-thumb {

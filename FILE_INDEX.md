@@ -10,7 +10,7 @@
 - `firestore.rules` — Firestore membership, room changes, playback grants, and expiry.
 - `desktop/PartyDesktop.cs` — `PartyDesktop.Run` finds Stremio 5, starts the bundled UI, and keeps the desktop process connected to it.
 - `desktop/StaticAppServer.cs` — `StaticAppServer` serves the packaged UI and limits requests to the local PC and the app directory.
-- `desktop/StreamingEngineProxy.cs` — `StreamingEngineProxy` gives the bundled interface same-origin access to the installed local streaming service.
+- `desktop/StreamingEngineProxy.cs` — `StreamingEngineProxy` gives the bundled interface same-origin access to the installed local streaming service. `IsNativePlayerMediaRequest` sends mpv straight to the service; `CopyBody` streams and logs byte counts and disconnect causes.
 - `desktop/PlaybackLog.cs` — writes bounded local streaming diagnostics without URLs, invite codes, or credentials.
 - `desktop/package.ps1` — validates the cloud configuration, compiles the launcher, and creates the Windows ZIP.
 - `tests/party-sync.test.mjs` — timeline and Firebase rules regression checks.

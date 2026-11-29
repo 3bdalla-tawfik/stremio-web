@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import Icon from '@stremio/stremio-icons/react';
 import { generatePath, matchPath, matchRoutes, useLocation, useNavigate } from 'react-router';
 import { LEGACY_META_DETAILS_PATH, META_DETAILS_PATH, PLAYER_PATH } from '../router/getBackFallback';
 import { getRoomClient, logPartyFailure, PARTY_UNAVAILABLE } from './firebaseRoom';
@@ -37,6 +38,7 @@ const controlOptions = [
 ] as const;
 const nameId = 'watch-party-name';
 const codeId = 'watch-party-code';
+const initialOf = (label: string) => label.trim().charAt(0).toUpperCase();
 
 export function useParty() {
     const party = useContext(PartyContext);
@@ -269,6 +271,12 @@ export function PartyProvider({ children }: React.PropsWithChildren) {
     const title = t('WATCH_PARTY_TITLE', { defaultValue: 'Watch Party' });
     const inPlayer = matchPath(PLAYER_PATH, location.pathname) !== null;
     const [statusKey, statusText] = connected ? status : STATUS.reconnecting;
+    const inRoom = session !== null && room !== null;
+    const subtitle = !inRoom ?
+        t('WATCH_PARTY_SUBTITLE', { defaultValue: 'Watch together, in sync' }) :
+        !connected ? t('WATCH_PARTY_RECONNECTING_SHORT', { defaultValue: 'Reconnecting…' }) :
+            isHost ? t('WATCH_PARTY_HOSTING_COUNT', { defaultValue: 'Hosting · {{count}} watching', count: players.length }) :
+                t('WATCH_PARTY_JOINED_COUNT', { defaultValue: 'Joined · {{count}} watching', count: players.length });
     const nameField = (
         <label className={styles.row} htmlFor={nameId}>
             {t('WATCH_PARTY_DISPLAY_NAME', { defaultValue: 'Display name' })}
@@ -281,22 +289,35 @@ export function PartyProvider({ children }: React.PropsWithChildren) {
             code: session?.code ?? null, room, isHost, members, connected, permissions, now: serverNow, open, reportMovie, publish, setStatus,
         }}>
             {children}
-            <dialog className={styles.dialog} ref={dialog} aria-label={title} onClose={() => setCopied(false)}>
+            <dialog className={styles.dialog} ref={dialog} aria-label={title} aria-busy={pending} onClose={() => setCopied(false)}>
                 <header className={styles.header}>
-                    <h2>{title}</h2>
-                    <button type={'button'} onClick={() => dialog.current?.close()}>{t('BUTTON_CLOSE')}</button>
+                    <div>
+                        <p className={styles.eyebrow}>
+                            {inRoom && <span className={`${styles.liveDot} ${connected ? styles.live : ''}`} aria-hidden={true} />}
+                            {subtitle}
+                        </p>
+                        <h2>{title}</h2>
+                    </div>
+                    <button className={styles.close} type={'button'} title={t('BUTTON_CLOSE')} aria-label={t('BUTTON_CLOSE')} onClick={() => dialog.current?.close()}>
+                        <Icon className={styles.closeIcon} name={'close'} />
+                    </button>
                 </header>
                 {session && room ? (
                     <>
-                        <p className={`${styles.row} ${styles.codeCard}`}>
-                            <strong className={styles.code}>{session.code}</strong>
-                            <button type={'button'} onClick={() => void run(async () => {
+                        <div className={styles.codeCard}>
+                            <div className={styles.codeText}>
+                                <small>{t('WATCH_PARTY_INVITE_CODE', { defaultValue: 'Invite code' })}</small>
+                                <strong className={styles.code}>{session.code}</strong>
+                            </div>
+                            <button className={copied ? styles.copied : ''} type={'button'} onClick={() => void run(async () => {
                                 await navigator.clipboard.writeText(session.code);
                                 setCopied(true);
                             }, t('WATCH_PARTY_COPY_ERROR', { defaultValue: 'Could not copy the code. Select it to copy manually.' }))}>
-                                {copied ? t('WATCH_PARTY_COPIED', { defaultValue: 'Copied' }) : t('WATCH_PARTY_COPY', { defaultValue: 'Copy code' })}
+                                <span key={String(copied)} className={styles.swap}>
+                                    {copied ? t('WATCH_PARTY_COPIED', { defaultValue: 'Copied' }) : t('WATCH_PARTY_COPY', { defaultValue: 'Copy code' })}
+                                </span>
                             </button>
-                        </p>
+                        </div>
                         {room.media === null ? (
                             <p role={'status'}>{isHost ?
                                 t('WATCH_PARTY_PICK_TITLE', { defaultValue: 'Open a movie or episode to send everyone to its stream picker.' }) :
@@ -344,13 +365,18 @@ export function PartyProvider({ children }: React.PropsWithChildren) {
                                 const role = uid === room.host ? t('WATCH_PARTY_HOST', { defaultValue: 'Host' }) :
                                     t('WATCH_PARTY_GUEST', { defaultValue: 'Guest {{number}}', number: index + 1 });
                                 const name = member.name ? `${member.name} · ${role}` : role;
+                                const online = memberOnline(member, serverNow());
                                 return (
                                     <li key={uid}>
                                         <div className={styles.row}>
-                                            <span className={styles.memberName}>
-                                                {name}{uid === session.uid ? t('WATCH_PARTY_YOU', { defaultValue: ' (you)' }) : ''}
+                                            <span className={`${styles.avatar} ${uid === room.host ? styles.hostAvatar : ''}`} aria-hidden={true}>
+                                                {initialOf(member.name || role)}
                                             </span>
-                                            <span>{memberOnline(member, serverNow()) ?
+                                            <span className={styles.memberName}>
+                                                {member.name || role}{uid === session.uid ? t('WATCH_PARTY_YOU', { defaultValue: ' (you)' }) : ''}
+                                                {member.name && <small>{role}</small>}
+                                            </span>
+                                            <span className={`${styles.presence} ${online ? styles.online : ''}`}>{online ?
                                                 t('WATCH_PARTY_ONLINE', { defaultValue: 'Online' }) : t('WATCH_PARTY_OFFLINE', { defaultValue: 'Offline' })}</span>
                                             {isHost && uid !== session.uid && (
                                                 <button type={'button'} aria-label={t('WATCH_PARTY_KICK_MEMBER', { defaultValue: 'Remove {{name}}', name })} disabled={pending || !connected} onClick={() => void run(
@@ -394,6 +420,7 @@ export function PartyProvider({ children }: React.PropsWithChildren) {
                         <button className={styles.primary} type={'button'} disabled={pending} onClick={() => void create()}>
                             {t('WATCH_PARTY_CREATE', { defaultValue: 'Create party' })}
                         </button>
+                        <p className={styles.divider}><span>{t('WATCH_PARTY_OR_JOIN', { defaultValue: 'or join with a code' })}</span></p>
                         <form className={styles.row} onSubmit={(event) => { event.preventDefault(); join(normalizeCode(codeInput)); }}>
                             <label htmlFor={codeId}>{t('WATCH_PARTY_CODE', { defaultValue: 'Party code' })}</label>
                             <input id={codeId} className={styles.codeInput} autoComplete={'off'} spellCheck={false} value={codeInput} onChange={(event) => setCodeInput(event.target.value)} />

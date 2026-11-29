@@ -10,6 +10,12 @@ using System.Web.Script.Serialization;
 
 internal sealed class StreamingEngineProxy : IDisposable
 {
+    private const string OriginHeader = "Origin";
+    private const string FetchSiteHeader = "Sec-Fetch-Site";
+    // Browsers send Fetch metadata on every request; the native player (mpv) sends none.
+    private const string FetchModeHeader = "Sec-Fetch-Mode";
+    private const string RangeHeader = "Range";
+    private const int CopyBufferSize = 81920;
     private static long requestSequence;
     private static readonly string[] DiagnosticPaths = { "/settings", "/subtitleSignature", "/hlsv2/probe", "/network-info", "/device-info", "/stats", "/create" };
     private static readonly string[] RequestHeaders = { "Accept", "Range", "If-Range", "If-None-Match", "If-Modified-Since" };
@@ -34,8 +40,8 @@ internal sealed class StreamingEngineProxy : IDisposable
     {
         var incoming = context.Request;
         var response = context.Response;
-        var origin = incoming.Headers["Origin"];
-        var fetchSite = incoming.Headers["Sec-Fetch-Site"];
+        var origin = incoming.Headers[OriginHeader];
+        var fetchSite = incoming.Headers[FetchSiteHeader];
         // Keep the local streaming API available only to the app and native player.
         if ((origin != null && origin != appOrigin) || (fetchSite != null && fetchSite != "same-origin" && fetchSite != "none"))
         {
@@ -53,7 +59,17 @@ internal sealed class StreamingEngineProxy : IDisposable
             path.EndsWith(".m3u8", StringComparison.OrdinalIgnoreCase) ? "playlist" : "stream-service";
         kind = "#" + Interlocked.Increment(ref requestSequence) + " " + kind;
         var timing = Stopwatch.StartNew();
-        PlaybackLog.Write("Started " + kind + (incoming.Headers["Range"] == null ? "" : " (range request)"));
+        PlaybackLog.Write("Started " + kind + (incoming.Headers[RangeHeader] == null ? "" : " (range request)"));
+        if (IsNativePlayerMediaRequest(incoming))
+        {
+            // Let mpv read media straight from the streaming service, as official Stremio does,
+            // so a stalled or abandoned video connection never sits inside this proxy.
+            response.StatusCode = (int)HttpStatusCode.TemporaryRedirect;
+            response.RedirectLocation = destination.AbsoluteUri;
+            PlaybackLog.Write(kind + " sent the native player to the streaming service");
+            return;
+        }
+
         using (var upstream = new HttpRequestMessage(new HttpMethod(incoming.HttpMethod), destination))
         {
             foreach (var header in RequestHeaders)
@@ -101,26 +117,46 @@ internal sealed class StreamingEngineProxy : IDisposable
                 if (result.Content.Headers.ContentType != null) response.ContentType = result.Content.Headers.ContentType.ToString();
                 if (result.Content.Headers.ContentLength.HasValue) response.ContentLength64 = result.Content.Headers.ContentLength.Value;
                 else if (upstream.Method != HttpMethod.Head) response.SendChunked = true;
-                if (upstream.Method != HttpMethod.Head)
-                {
-                    try
-                    {
-                        await result.Content.CopyToAsync(response.OutputStream).ConfigureAwait(false);
-                        PlaybackLog.Write(kind + " body completed in " + timing.ElapsedMilliseconds + " ms");
-                    }
-                    catch (HttpRequestException failure)
-                    {
-                        PlaybackLog.Write(kind + " body interrupted: " + failure.GetType().Name);
-                        response.Abort();
-                    }
-                    catch (System.IO.IOException failure)
-                    {
-                        PlaybackLog.Write(kind + " body interrupted: " + failure.GetType().Name);
-                        response.Abort();
-                    }
-                }
+                if (upstream.Method != HttpMethod.Head) await CopyBody(result.Content, response, kind, timing).ConfigureAwait(false);
             }
         }
+    }
+
+    private static bool IsNativePlayerMediaRequest(HttpListenerRequest request)
+    {
+        return request.HttpMethod == HttpMethod.Get.Method &&
+            request.Headers[RangeHeader] != null &&
+            request.Headers[FetchModeHeader] == null &&
+            request.Headers[OriginHeader] == null;
+    }
+
+    private static async Task CopyBody(HttpContent content, HttpListenerResponse response, string kind, Stopwatch timing)
+    {
+        long copied = 0;
+        var buffer = new byte[CopyBufferSize];
+        try
+        {
+            using (var source = await content.ReadAsStreamAsync().ConfigureAwait(false))
+            {
+                int read;
+                while ((read = await source.ReadAsync(buffer, 0, buffer.Length).ConfigureAwait(false)) > 0)
+                {
+                    await response.OutputStream.WriteAsync(buffer, 0, read).ConfigureAwait(false);
+                    copied += read;
+                }
+            }
+            PlaybackLog.Write(kind + " body completed: " + copied + " bytes in " + timing.ElapsedMilliseconds + " ms");
+        }
+        catch (HttpRequestException failure) { LogInterrupted(kind, "streaming service failed", failure, copied, timing, response); }
+        catch (System.IO.IOException failure) { LogInterrupted(kind, "streaming service failed", failure, copied, timing, response); }
+        catch (HttpListenerException failure) { LogInterrupted(kind, "player disconnected", failure, copied, timing, response); }
+        catch (ObjectDisposedException failure) { LogInterrupted(kind, "player disconnected", failure, copied, timing, response); }
+    }
+
+    private static void LogInterrupted(string kind, string reason, Exception failure, long copied, Stopwatch timing, HttpListenerResponse response)
+    {
+        PlaybackLog.Write(kind + " body interrupted (" + reason + ", " + failure.GetType().Name + ") after " + copied + " bytes in " + timing.ElapsedMilliseconds + " ms");
+        response.Abort();
     }
 
     private async Task WriteSettings(HttpResponseMessage upstream, HttpListenerResponse response)
