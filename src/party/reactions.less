@@ -1,0 +1,214 @@
+// Copyright (C) 2017-2026 Smart code 203358507
+
+@import (reference) './styles.less';
+
+@emoji-font: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif;
+@preset-size: 2.75rem;
+@toast-surface: #1c1729e6;
+@shadow: 0 0.75rem 2.5rem #090510aa;
+
+// Picker in the player's control bar.
+// The app hides overflow on every element; the popover sits outside the picker's box.
+.picker {
+    position: relative;
+    display: flex;
+    overflow: visible;
+}
+
+.trigger {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+
+    &:global(.disabled) {
+        cursor: default;
+    }
+}
+
+.popover {
+    position: absolute;
+    bottom: calc(100% + 0.5rem);
+    left: 50%;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    width: max-content;
+    padding: 0.6rem;
+    border: 1px solid @line;
+    border-radius: 1rem;
+    background: @surface;
+    box-shadow: @shadow;
+    color: @text;
+    transform: translateX(-50%);
+    animation: reaction-popover-in 200ms @ease-out both;
+}
+
+.presets {
+    display: grid;
+    grid-template-columns: repeat(4, @preset-size);
+    gap: 0.25rem;
+}
+
+.preset {
+    width: @preset-size;
+    height: @preset-size;
+    padding: 0;
+    border: 0;
+    border-radius: 0.6rem;
+    background: transparent;
+    font-family: @emoji-font;
+    font-size: 1.6rem;
+    line-height: 1;
+    cursor: pointer;
+    transition: transform 160ms @ease-spring, background-color 160ms ease;
+
+    &:hover:not(:disabled), &:focus-visible {
+        background-color: @raised-hover;
+        transform: scale(1.2);
+    }
+
+    &:active:not(:disabled) {
+        transform: scale(0.9);
+    }
+
+    &:disabled {
+        opacity: 0.4;
+        cursor: default;
+    }
+}
+
+.custom {
+    display: flex;
+    gap: 0.4rem;
+
+    input {
+        flex: 1;
+        min-width: 0;
+        width: 7rem;
+        padding: 0.45rem 0.6rem;
+        border: 1px solid @line;
+        border-radius: 0.6rem;
+        background: @raised;
+        color: @text;
+        font-family: @emoji-font;
+        font-size: 1.1rem;
+
+        &:focus-visible {
+            border-color: @accent;
+            outline: none;
+        }
+
+        &[aria-invalid='true'] {
+            border-color: @danger;
+        }
+    }
+
+    button {
+        padding: 0 0.85rem;
+        border: 0;
+        border-radius: 0.6rem;
+        background: @accent-deep;
+        color: @text;
+        font-weight: 600;
+        cursor: pointer;
+
+        &:disabled {
+            opacity: 0.45;
+            cursor: default;
+        }
+    }
+}
+
+// Full-screen burst. Never intercepts input.
+.overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.particle {
+    position: absolute;
+    top: 0;
+    font-family: @emoji-font;
+    line-height: 1;
+    opacity: 0;
+    will-change: transform, opacity;
+    animation-name: reaction-fall;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.85, 0.6);
+    animation-fill-mode: both;
+}
+
+.toasts {
+    position: absolute;
+    top: 5.5rem;
+    left: 50%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    transform: translateX(-50%);
+}
+
+.toast {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0;
+    padding: 0.5rem 1.1rem 0.5rem 0.6rem;
+    border: 1px solid @line-strong;
+    border-radius: 999px;
+    background: @toast-surface;
+    box-shadow: @shadow;
+    backdrop-filter: blur(0.5rem);
+    color: @text;
+    font-weight: 600;
+    white-space: nowrap;
+    animation-name: reaction-toast;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+}
+
+.toastEmoji {
+    font-family: @emoji-font;
+    font-size: 1.6rem;
+    line-height: 1;
+}
+
+@keyframes reaction-popover-in {
+    from { opacity: 0; transform: translateX(-50%) translateY(0.5rem) scale(0.95); }
+}
+
+@keyframes reaction-fall {
+    0% { opacity: 0; transform: translate3d(0, -15vh, 0) rotate(0deg) scale(0.5); }
+    12% { opacity: 1; transform: translate3d(0, -5vh, 0) rotate(0deg) scale(1.15); }
+    50% { transform: translate3d(~"calc(var(--sway) * -0.5)", 45vh, 0) rotate(~"calc(var(--spin) * 0.5)") scale(1); }
+    85% { opacity: 1; }
+    100% { opacity: 0; transform: translate3d(var(--sway), 115vh, 0) rotate(var(--spin)) scale(1); }
+}
+
+@keyframes reaction-toast {
+    0% { opacity: 0; transform: translateY(-0.75rem) scale(0.9); }
+    8% { opacity: 1; transform: none; }
+    85% { opacity: 1; transform: none; }
+    100% { opacity: 0; transform: translateY(-0.5rem); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .particle { display: none; }
+
+    .popover { animation: none; }
+
+    .preset { transition: none; }
+
+    .toast { animation-name: reaction-toast-fade; }
+
+    @keyframes reaction-toast-fade {
+        0%, 100% { opacity: 0; }
+        8%, 85% { opacity: 1; }
+    }
+}

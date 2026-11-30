@@ -14,3 +14,5 @@
 - `desktop/PlaybackLog.cs` — writes bounded local streaming diagnostics without URLs, invite codes, or credentials.
 - `desktop/package.ps1` — validates the cloud configuration, compiles the launcher, and creates the Windows ZIP.
 - `tests/party-sync.test.mjs` — timeline and Firebase rules regression checks.
+- `.claude/launch.json` — `party-emulators` (Firebase auth + Firestore emulators) and `party-dev` (webpack dev server with `PARTY_FIREBASE_EMULATOR=1` on port 8080) for local party testing in the browser pane.
+- `src/routes/Player/ControlBar/styles.less` — `.control-bar-buttons-container` uses `overflow: visible` so the party reaction popover can open above the bar (the app hides overflow globally).

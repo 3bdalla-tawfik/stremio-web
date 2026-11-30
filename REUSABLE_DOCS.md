@@ -10,6 +10,8 @@
 
 `logPartyFailure` — `src/party/firebaseRoom.ts` — log Firebase error codes without invite codes or database paths — `logPartyFailure(operation, failure)`
 
+`validReaction`, `REACTION` — `src/party/model.ts` — validate a single-emoji reaction and read reaction timing limits — `validReaction(value)`
+
 `memberOnline`, `canControl` — `src/party/model.ts` — evaluate presence and per-member playback permissions — `canControl(isHost, permissions, intent)`
 
 `getRecentParties`, `rememberParty` — `src/party/localPartySettings.ts` — read and update the five most recent device-local rooms — `rememberParty(entry)`
@@ -21,6 +23,10 @@
 `StaticAppServer` — `desktop/StaticAppServer.cs` — serve the bundled interface on loopback while the Windows shell runs — `StaticAppServer(appDirectory, address).Start()`
 
 ## Components and hooks
+
+`ReactionPicker` — `src/party/ReactionPicker.tsx` — party reaction button and emoji popover for the player control bar — `<ReactionPicker className iconClassName />`
+
+`ReactionBursts` — `src/party/ReactionBursts.tsx` — full-screen falling-emoji bursts with sender toasts — `<ReactionBursts bursts onDone />`
 
 `PartyProvider`, `useParty` — `src/party/PartyProvider.tsx` — frame-wide room session and Watch Party dialog — `useParty().open()`
 

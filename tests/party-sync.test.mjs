@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { guestPlaybackAction, initialPlayback, nextPlayback, PARTY, STATUS, pointAt, positionAt, validCode, partyCode, COMMAND, MEMBER, NO_PERMISSIONS } from '../src/party/model.ts';
+import { guestPlaybackAction, initialPlayback, nextPlayback, PARTY, STATUS, pointAt, positionAt, validCode, validReaction, partyCode, COMMAND, MEMBER, NO_PERMISSIONS, REACTION } from '../src/party/model.ts';
+
+test('reactions accept exactly one emoji, including sequences and flags', () => {
+    REACTION.presets.forEach((emoji) => assert.ok(validReaction(emoji), emoji));
+    ['❤️', '👍🏽', '👨‍👩‍👧‍👦', '🇪🇬'].forEach((emoji) => assert.ok(validReaction(emoji), emoji));
+    ['', 'a', 'lol', '🔥🔥', '🔥 ', '1', '<b>'].forEach((value) => assert.equal(validReaction(value), false, value));
+});
 
 test('scheduled play and pause retain the same media position across delayed deliveries', () => {
     const initial = initialPlayback(10000, 1000);
@@ -91,6 +97,15 @@ test('Firestore enforces invite membership, independent playback grants and room
         assert.equal((await getDocFromServer(room(guest))).data().media, null);
         await updateDoc(membership(guest), { name: 'Sam' });
         assert.equal((await getDocFromServer(membership(owner, guest.uid))).data().name, 'Sam');
+
+        const reaction = (emoji) => ({ reaction: { emoji, at: serverTimestamp() } });
+        await denied(updateDoc(membership(guest), reaction('hello')));
+        await denied(updateDoc(membership(guest), reaction('🔥'.repeat(REACTION.maxLength + 1))));
+        await denied(updateDoc(membership(guest), { reaction: { emoji: '🔥', at: Date.now() } }));
+        await denied(updateDoc(membership(owner, guest.uid), reaction('🔥')));
+        await updateDoc(membership(guest), reaction('🔥'));
+        await denied(updateDoc(membership(guest), reaction('🎉')));
+        assert.equal((await getDocFromServer(membership(owner, guest.uid))).data().reaction.emoji, '🔥');
 
         const titleChange = new Promise((resolve, reject) => {
             unsubscribe = onSnapshot(room(guest), (snapshot) => {

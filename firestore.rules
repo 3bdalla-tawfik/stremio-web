@@ -64,6 +64,18 @@ service cloud.firestore {
                 && permissions.playPause is bool && permissions.seek is bool;
         }
 
+        // Clients send a single emoji. Rules cap length and reject text so the field cannot carry chat.
+        function validReaction(reaction) {
+            return reaction is map && reaction.keys().hasAll(['emoji', 'at']) && reaction.keys().hasOnly(['emoji', 'at'])
+                && reaction.at == request.time
+                && reaction.emoji is string && reaction.emoji.size() > 0 && reaction.emoji.size() <= 16
+                && !reaction.emoji.matches('(?s).*[A-Za-z\\s<>].*');
+        }
+
+        function reactionCooledDown(previous) {
+            return previous == null || request.time > previous.at + duration.value(1, 's');
+        }
+
         function freshPlayback(playback) {
             let now = request.time.toMillis();
             return playback.previous.at >= now - 5000 && playback.previous.at <= now + 5000
@@ -168,6 +180,8 @@ service cloud.firestore {
                     let changed = next.diff(resource.data).affectedKeys();
                     return (request.auth.uid == uid && (
                         (changed.hasOnly(['name']) && validName(next.name))
+                        || (changed.hasOnly(['reaction']) && validReaction(next.reaction)
+                            && reactionCooledDown(resource.data.get('reaction', null)))
                         || (changed.hasOnly(['lastSeen', 'heartbeatId']) && next.lastSeen == request.time
                             && next.heartbeatId is string && next.heartbeatId.matches('^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}$'))
                     )) || (request.auth.uid != uid && ownedBy(get(roomPath(code)).data) && (

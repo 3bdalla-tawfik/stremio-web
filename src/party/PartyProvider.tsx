@@ -6,10 +6,11 @@ import { LEGACY_META_DETAILS_PATH, META_DETAILS_PATH, PLAYER_PATH } from '../rou
 import { getRoomClient, logPartyFailure, PARTY_UNAVAILABLE } from './firebaseRoom';
 import { getPartyName, getRecentParties, markPartyUnavailable, rememberParty, savePartyName } from './localPartySettings';
 import {
-    MEMBER, NO_PERMISSIONS, PARTY, PARTY_CONFIGURATION_REQUIRED, PERMISSION, STATUS,
-    canControl, getPartyMedia, memberOnline, normalizeCode, sameMedia, validCode,
+    MEMBER, NO_PERMISSIONS, PARTY, PARTY_CONFIGURATION_REQUIRED, PERMISSION, REACTION, STATUS,
+    canControl, getPartyMedia, memberOnline, normalizeCode, sameMedia, validCode, validReaction,
     type Media, type Member, type PartyStatus, type Permissions, type PlaybackIntent, type Room,
 } from './model';
+import ReactionBursts, { type Burst } from './ReactionBursts';
 import styles from './styles.less';
 
 type Session = { code: string; uid: string; host: boolean };
@@ -26,6 +27,7 @@ type PartyState = {
     open: (start?: Start) => void;
     reportMovie: (key: string, media: Media) => void;
     publish: (intent: PlaybackIntent) => boolean;
+    react: (emoji: string) => boolean;
     setStatus: (status: PartyStatus) => void;
 };
 
@@ -66,6 +68,9 @@ export function PartyProvider({ children }: React.PropsWithChildren) {
     const [movie, setMovie] = useState<Selection | null>(null);
     const [sharing, setSharing] = useState(false);
     const [failedSelection, setFailedSelection] = useState<string | null>(null);
+    const [bursts, setBursts] = useState<Burst[]>([]);
+    const seenReactions = useRef<Record<string, number>>({});
+    const lastReaction = useRef(0);
     const followed = useRef<{ code: string; revision: number } | null>(null);
     const lastSharedSelection = useRef<string | null>(null);
     const previousSubscription = useRef<Session | null>(null);
@@ -100,10 +105,18 @@ export function PartyProvider({ children }: React.PropsWithChildren) {
         dialog.current?.close();
     }, [location.pathname, navigate]);
 
+    const addBurst = useCallback((burst: Burst) => {
+        setBursts((current) => [...current.slice(1 - REACTION.maxBursts), burst]);
+    }, []);
+    const removeBurst = useCallback((id: string) => {
+        setBursts((current) => current.filter((burst) => burst.id !== id));
+    }, []);
+
     const clearSession = useCallback(() => {
         previousSubscription.current = null;
         followed.current = null;
         lastSharedSelection.current = null;
+        seenReactions.current = {};
         setSession(null);
         setRoom(null);
         setMembers({});
@@ -121,6 +134,20 @@ export function PartyProvider({ children }: React.PropsWithChildren) {
             setError(message);
             open();
         };
+        // Own reactions play locally when sent. Stale ones (joining late, reconnecting) are only recorded.
+        const announceReactions = (updated: Record<string, Member>) => {
+            Object.entries(updated).forEach(([uid, { name, reaction }]) => {
+                if (uid === session.uid || !reaction || seenReactions.current[uid] === reaction.at) return;
+                seenReactions.current[uid] = reaction.at;
+                if (serverNow() - reaction.at > REACTION.freshMs || !validReaction(reaction.emoji)) return;
+                const sender = name || t('WATCH_PARTY_SOMEONE', { defaultValue: 'Someone' });
+                addBurst({
+                    id: `${uid}:${reaction.at}`,
+                    emoji: reaction.emoji,
+                    label: t('WATCH_PARTY_REACTED', { defaultValue: '{{name}} reacted', name: sender }),
+                });
+            });
+        };
         const unsubscribe = getRoomClient().watch(session.code, session.uid, session.host, (snapshot) => {
             if (!snapshot || snapshot.endedAt !== null) {
                 close(t('WATCH_PARTY_ENDED', { defaultValue: 'This party has ended.' }));
@@ -133,6 +160,7 @@ export function PartyProvider({ children }: React.PropsWithChildren) {
                 close(t('WATCH_PARTY_REMOVED', { defaultValue: 'You were removed from the party, or the party ended.' }));
             } else {
                 setMembers(updated);
+                announceReactions(updated);
             }
         }, (available) => {
             if (previousSubscription.current === session) setConnected(available);
@@ -141,7 +169,7 @@ export function PartyProvider({ children }: React.PropsWithChildren) {
             close(t('WATCH_PARTY_REMOVED', { defaultValue: 'You were removed from the party, or the party ended.' }));
         });
         return unsubscribe;
-    }, [session, clearSession, open, t]);
+    }, [session, clearSession, open, addBurst, t]);
 
     const createdAt = room?.createdAt;
     useEffect(() => {
@@ -213,6 +241,16 @@ export function PartyProvider({ children }: React.PropsWithChildren) {
         }).finally(() => { writing.current = false; });
         return true;
     }, [session, room, isHost, hostOnline, permissions, connected, open, t]);
+
+    const react = useCallback((emoji: string) => {
+        const sentAt = Date.now();
+        if (!session || !connected || !validReaction(emoji) || sentAt - lastReaction.current < REACTION.cooldownMs) return false;
+        lastReaction.current = sentAt;
+        addBurst({ id: `${session.uid}:${sentAt}`, emoji, label: t('WATCH_PARTY_YOU_REACTED', { defaultValue: 'You reacted' }) });
+        // A rejected reaction only affects this burst, so it is logged instead of interrupting playback with the dialog.
+        getRoomClient().react(session.code, session.uid, emoji).catch((failure) => logPartyFailure('reaction', failure));
+        return true;
+    }, [session, connected, addBurst, t]);
 
     const establish = ({ room: nextRoom, ...nextSession }: Session & { room: Room }, name: string) => {
         leaving.current = false;
@@ -286,9 +324,10 @@ export function PartyProvider({ children }: React.PropsWithChildren) {
 
     return (
         <PartyContext.Provider value={{
-            code: session?.code ?? null, room, isHost, members, connected, permissions, now: serverNow, open, reportMovie, publish, setStatus,
+            code: session?.code ?? null, room, isHost, members, connected, permissions, now: serverNow, open, reportMovie, publish, react, setStatus,
         }}>
             {children}
+            <ReactionBursts bursts={bursts} onDone={removeBurst} />
             <dialog className={styles.dialog} ref={dialog} aria-label={title} aria-busy={pending} onClose={() => setCopied(false)}>
                 <header className={styles.header}>
                     <div>

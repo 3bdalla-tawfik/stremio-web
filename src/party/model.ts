@@ -21,6 +21,19 @@ export const PARTY = {
     emulator: { projectId: 'demo-stremio-party', host: '127.0.0.1', authPort: 9099, firestorePort: 8081 },
 } as const;
 
+export const REACTION = {
+    presets: ['😂', '😍', '😮', '😢', '👏', '🔥', '💀', '🎉'],
+    // Firestore rules cap the stored string at this many characters.
+    maxLength: 16,
+    // Slightly above the 1 s rules limit so clock jitter never rejects a send.
+    cooldownMs: 1200,
+    // Older reactions seen on join or reconnect are not replayed.
+    freshMs: 5000,
+    // Burst lifetime: longest particle delay plus longest fall.
+    durationMs: 3600,
+    maxBursts: 4,
+} as const;
+
 export const MEMBER = { active: 'active', kicked: 'kicked' } as const;
 export const PERMISSION = { playPause: 'playPause', seek: 'seek' } as const;
 export type Permission = typeof PERMISSION[keyof typeof PERMISSION];
@@ -33,7 +46,9 @@ export type Member = {
     name: string;
     permissions: Permissions;
     lastSeen: number | null;
+    reaction?: Reaction | null;
 };
+export type Reaction = { emoji: string; at: number };
 export const PARTY_CONFIGURATION_REQUIRED = 'Watch Party needs a Firebase project. See the Watch Party setup guide.';
 export const STATUS = {
     loading: ['WATCH_PARTY_LOADING', 'Loading stream…'],
@@ -108,6 +123,16 @@ export function canControl(isHost: boolean, permissions: Permissions | undefined
 export function memberPlaybackIntent(playback: Playback, intent: PlaybackIntent, now: number): PlaybackIntent {
     if (intent.kind !== COMMAND.play && intent.kind !== COMMAND.pause) return intent;
     return { ...intent, position: positionAt(pointAt(playback, now), now) };
+}
+
+const PICTOGRAPHIC = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u;
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+
+// Accept exactly one emoji, including ZWJ sequences, skin tones and flags.
+export function validReaction(value: string) {
+    if (value.length === 0 || Array.from(value).length > REACTION.maxLength) return false;
+    const segments = Array.from(graphemes.segment(value));
+    return segments.length === 1 && PICTOGRAPHIC.test(value);
 }
 
 const MEDIA_ID = /^[A-Za-z0-9_.:-]{1,160}$/;

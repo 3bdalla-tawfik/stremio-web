@@ -1,0 +1,17 @@
+{
+    "version": "0.0.1",
+    "configurations": [
+        {
+            "name": "party-emulators",
+            "runtimeExecutable": "cmd",
+            "runtimeArgs": ["/c", "firebase", "emulators:start", "--only", "auth,firestore", "--project", "demo-stremio-party"],
+            "port": 8081
+        },
+        {
+            "name": "party-dev",
+            "runtimeExecutable": "cmd",
+            "runtimeArgs": ["/c", "set PARTY_FIREBASE_EMULATOR=1&& node_modules\\.bin\\webpack.cmd serve --mode development --port 8080"],
+            "port": 8080
+        }
+    ]
+}

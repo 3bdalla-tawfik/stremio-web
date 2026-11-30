@@ -8,6 +8,7 @@ const { Button } = require('stremio/components');
 const { useServices } = require('stremio/services');
 const SeekBar = require('./SeekBar');
 const VolumeSlider = require('./VolumeSlider');
+const { default: ReactionPicker } = require('stremio/party/ReactionPicker');
 const styles = require('./styles');
 const { useBinaryState, useMediaQuery, usePlatform } = require('stremio/common');
 const screenSizes = require('stremio/common/screen-sizes.less');
@@ -58,6 +59,7 @@ const ControlBar = React.forwardRef(({
     onToggleStatisticsMenu,
     onTouchEnd,
     onButtonsMenuOpenChanged,
+    reactions,
     ...props
 }, ref) => {
     const { chromecast } = useServices();
@@ -191,6 +193,11 @@ const ControlBar = React.forwardRef(({
                         />
                         : null
                 }
+                {
+                    reactions ?
+                        <ReactionPicker className={styles['control-bar-button']} iconClassName={styles['icon']} />
+                        : null
+                }
                 <div className={styles['spacing']} />
                 <Button className={styles['control-bar-buttons-menu-button']} onClick={toggleButtonsMenu}>
                     <Icon className={styles['icon']} name={'more-vertical'} />
@@ -275,6 +282,7 @@ ControlBar.propTypes = {
     onMouseMove: PropTypes.func,
     onTouchEnd: PropTypes.func,
     onButtonsMenuOpenChanged: PropTypes.func,
+    reactions: PropTypes.bool,
 };
 
 module.exports = ControlBar;

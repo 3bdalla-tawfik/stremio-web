@@ -1134,6 +1134,7 @@ const Player = () => {
                 onToggleStatisticsMenu={toggleStatisticsMenu}
                 onToggleSideDrawer={toggleSideDrawer}
                 onButtonsMenuOpenChanged={setControlBarMenuOpen}
+                reactions={partyPlayback.active}
                 onMouseDown={onBarMouseDown}
                 onTouchEnd={onContainerMouseLeave}
             />

@@ -11,7 +11,8 @@ import {
 } from './model';
 
 type StoredRoom = Omit<Room, 'createdAt' | 'endedAt'> & { createdAt: Timestamp; endedAt: Timestamp | null };
-type StoredMember = Omit<Member, 'lastSeen'> & { lastSeen: Timestamp | null };
+type StoredReaction = { emoji: string; at: Timestamp | null };
+type StoredMember = Omit<Member, 'lastSeen' | 'reaction'> & { lastSeen: Timestamp | null; reaction?: StoredReaction | null };
 type Start = { media: Media | null; position: number };
 
 export const PARTY_UNAVAILABLE = 'This party is unavailable. It may have ended or expired.';
@@ -28,7 +29,12 @@ function readRoom(data: DocumentData): Room {
 
 function readMember(data: DocumentData): Member {
     const member = data as StoredMember;
-    return { ...member, lastSeen: member.lastSeen?.toMillis() ?? null };
+    const reactedAt = member.reaction?.at?.toMillis();
+    return {
+        ...member,
+        lastSeen: member.lastSeen?.toMillis() ?? null,
+        reaction: member.reaction && reactedAt !== undefined ? { emoji: member.reaction.emoji, at: reactedAt } : null,
+    };
 }
 
 function initializeRoomClient() {
@@ -239,6 +245,8 @@ function initializeRoomClient() {
         },
         setBuffer: (code: string, seconds: number) => updateDoc(roomRef(code), { bufferSeconds: seconds }),
         setName: (code: string, uid: string, name: string) => updateDoc(memberRef(code, uid), { name }),
+        react: (code: string, uid: string, emoji: string) =>
+            updateDoc(memberRef(code, uid), { reaction: { emoji, at: serverTimestamp() } }),
         setPermission: (code: string, uid: string, permission: Permission, enabled: boolean) =>
             updateDoc(memberRef(code, uid), `permissions.${permission}`, enabled),
         kick: (code: string, uid: string) => updateDoc(memberRef(code, uid), { status: MEMBER.kicked }),
