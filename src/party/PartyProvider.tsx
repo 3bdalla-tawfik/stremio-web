@@ -10,6 +10,8 @@ import {
     canControl, getPartyMedia, memberOnline, normalizeCode, sameMedia, validCode, validReaction,
     type Media, type Member, type PartyStatus, type Permissions, type PlaybackIntent, type Room,
 } from './model';
+import { MemberAvatar, PhotoControls, PhotoViewer } from './MemberPhoto';
+import { PhotoError, preparePhoto } from './photo';
 import ReactionBursts, { type Burst } from './ReactionBursts';
 import styles from './styles.less';
 
@@ -18,6 +20,7 @@ type Start = () => { media: Media; position: number };
 type Selection = { key: string; media: Media };
 type PartyState = {
     code: string | null;
+    uid: string | null;
     room: Room | null;
     isHost: boolean;
     members: Record<string, Member>;
@@ -68,6 +71,8 @@ export function PartyProvider({ children }: React.PropsWithChildren) {
     const [movie, setMovie] = useState<Selection | null>(null);
     const [sharing, setSharing] = useState(false);
     const [failedSelection, setFailedSelection] = useState<string | null>(null);
+    const [photos, setPhotos] = useState<Record<string, string>>({});
+    const [viewedPhoto, setViewedPhoto] = useState<string | null>(null);
     const [bursts, setBursts] = useState<Burst[]>([]);
     const seenReactions = useRef<Record<string, number>>({});
     const lastReaction = useRef(0);
@@ -120,6 +125,8 @@ export function PartyProvider({ children }: React.PropsWithChildren) {
         setSession(null);
         setRoom(null);
         setMembers({});
+        setPhotos({});
+        setViewedPhoto(null);
         setConnected(false);
         setFailedSelection(null);
         setStatus(STATUS.loading);
@@ -170,6 +177,12 @@ export function PartyProvider({ children }: React.PropsWithChildren) {
         });
         return unsubscribe;
     }, [session, clearSession, open, addBurst, t]);
+
+    useEffect(() => {
+        if (!session) return;
+        // Without photos the party still works, so a failure only leaves the initials in place.
+        return getRoomClient().watchPhotos(session.code, setPhotos, (failure) => logPartyFailure('photo subscription', failure));
+    }, [session]);
 
     const createdAt = room?.createdAt;
     useEffect(() => {
@@ -295,6 +308,9 @@ export function PartyProvider({ children }: React.PropsWithChildren) {
                 await client.end(session.code);
                 setRecent(markPartyUnavailable(session.code));
             } else {
+                if (photos[session.uid]) {
+                    await client.removePhoto(session.code, session.uid).catch((failure) => logPartyFailure('remove photo', failure));
+                }
                 await client.leave(session.code, session.uid);
             }
         } catch (failure) {
@@ -304,6 +320,23 @@ export function PartyProvider({ children }: React.PropsWithChildren) {
         clearSession();
         dialog.current?.close();
     }, t('WATCH_PARTY_LEAVE_ERROR', { defaultValue: 'Could not leave the party. Check the connection and try again.' }));
+
+    const addPhoto = (file: File) => run(async () => {
+        if (!session) return;
+        let image: string;
+        try {
+            image = await preparePhoto(file);
+        } catch (failure) {
+            if (!(failure instanceof PhotoError)) throw failure;
+            setError(t('WATCH_PARTY_PHOTO_INVALID', { defaultValue: 'Could not read this picture. Try a JPEG or PNG file.' }));
+            return;
+        }
+        await getRoomClient().savePhoto(session.code, session.uid, image);
+    }, t('WATCH_PARTY_PHOTO_ERROR', { defaultValue: 'Could not share your photo. Check the connection and try again.' }));
+
+    const removePhoto = () => run(async () => {
+        if (session) await getRoomClient().removePhoto(session.code, session.uid);
+    }, t('WATCH_PARTY_PHOTO_REMOVE_ERROR', { defaultValue: 'Could not remove your photo. Check the connection and try again.' }));
 
     const players = Object.entries(members).filter(([, member]) => member.status === MEMBER.active);
     const title = t('WATCH_PARTY_TITLE', { defaultValue: 'Watch Party' });
@@ -324,7 +357,7 @@ export function PartyProvider({ children }: React.PropsWithChildren) {
 
     return (
         <PartyContext.Provider value={{
-            code: session?.code ?? null, room, isHost, members, connected, permissions, now: serverNow, open, reportMovie, publish, react, setStatus,
+            code: session?.code ?? null, uid: session?.uid ?? null, room, isHost, members, connected, permissions, now: serverNow, open, reportMovie, publish, react, setStatus,
         }}>
             {children}
             <ReactionBursts bursts={bursts} onDone={removeBurst} />
@@ -408,9 +441,13 @@ export function PartyProvider({ children }: React.PropsWithChildren) {
                                 return (
                                     <li key={uid}>
                                         <div className={styles.row}>
-                                            <span className={`${styles.avatar} ${uid === room.host ? styles.hostAvatar : ''}`} aria-hidden={true}>
-                                                {initialOf(member.name || role)}
-                                            </span>
+                                            <MemberAvatar
+                                                photo={photos[uid]}
+                                                name={member.name || role}
+                                                className={`${styles.avatar} ${uid === room.host ? styles.hostAvatar : ''}`}
+                                                fallback={initialOf(member.name || role)}
+                                                onOpen={() => setViewedPhoto(uid)}
+                                            />
                                             <span className={styles.memberName}>
                                                 {member.name || role}{uid === session.uid ? t('WATCH_PARTY_YOU', { defaultValue: ' (you)' }) : ''}
                                                 {member.name && <small>{role}</small>}
@@ -423,6 +460,10 @@ export function PartyProvider({ children }: React.PropsWithChildren) {
                                                 )}>{t('WATCH_PARTY_KICK', { defaultValue: 'Kick' })}</button>
                                             )}
                                         </div>
+                                        {uid === session.uid && (
+                                            <PhotoControls hasPhoto={photos[uid] !== undefined} disabled={pending || !connected}
+                                                onPick={(file) => void addPhoto(file)} onRemove={() => void removePhoto()} />
+                                        )}
                                         {isHost && uid !== session.uid && (
                                             <fieldset className={styles.permissionList} disabled={pending || !connected}>
                                                 <legend>{t('WATCH_PARTY_MEMBER_PERMISSIONS', { defaultValue: 'Playback permissions' })}</legend>
@@ -493,6 +534,10 @@ export function PartyProvider({ children }: React.PropsWithChildren) {
                 )}
                 {error && <p role={'alert'}>{error}</p>}
             </dialog>
+            {viewedPhoto !== null && photos[viewedPhoto] && members[viewedPhoto]?.status === MEMBER.active && (
+                <PhotoViewer photo={photos[viewedPhoto]} name={members[viewedPhoto].name || t('WATCH_PARTY_SOMEONE', { defaultValue: 'Someone' })}
+                    onClose={() => setViewedPhoto(null)} />
+            )}
         </PartyContext.Provider>
     );
 }

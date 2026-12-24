@@ -7,6 +7,7 @@ import Button from 'stremio/components/Button';
 import OfflineIndicator from 'stremio/components/OfflineIndicator';
 import useFullscreen from 'stremio/common/Fullscreen';
 import usePWA from 'stremio/common/usePWA';
+import PartyButton from 'stremio/party/PartyButton';
 import PillMenu from './PillMenu';
 import { useTranslation } from 'react-i18next';
 import styles from './FloatingNavBar.less';
@@ -22,6 +23,7 @@ const ActionsPill = memo(({ simplified }: Props) => {
 
     return (
         <div className={styles['actions']}>
+            {!simplified && <PartyButton />}
             {!simplified && !isIOSPWA && supported && (
                 <Button
                     className={classnames(styles['round'], styles['fullscreen-button'])}

@@ -44,7 +44,9 @@ You can also open `http://127.0.0.1:8080/` in two separate browser profiles for 
 2. Guests open **Watch Party**, enter a display name and the code, then select **Join**. Guests can join before a title is picked.
 3. The host opens a movie or selects an episode. Guests are sent to its stream picker automatically each time the title changes. Everyone picks a stream for the same cut in the built-in player.
 4. The host can reopen **Watch Party** to grant **Play / Pause** or **Seek** to each guest, change the prebuffer, kick guests, or end the party. Each guest can edit their display name.
-5. To return to an active room, select **Rejoin** under **Recent parties**. The five most recent parties are saved on the current device.
+5. To share your picture, select **Add photo** beside your name in **Watch Party**. Click anyone's photo to enlarge it.
+6. Play with the snow on the seek bar: move the cursor through it to pile it up, drag from it to roll a snowball, drop balls on each other to build a snowman, flick one upward to throw it at the screen, or flick one sideways to knock down a snowman. Everyone sees the same snow.
+7. To return to an active room, select **Rejoin** under **Recent parties**. The five most recent parties are saved on the current device.
 
 ## Use a different Firebase project
 
@@ -54,7 +56,9 @@ Enable Anonymous Authentication and create the default Cloud Firestore database 
 firebase deploy --only firestore:rules --project YOUR_FIREBASE_PROJECT_ID
 ```
 
-The Firebase configuration is built into the client. Use public Web configuration only. The app and rules enforce the 12-hour room lifetime. For a public deployment, use a trusted administrative job to recursively delete expired room documents and their member subcollections.
+The Firebase configuration is built into the client. Use public Web configuration only. The app and rules enforce the 12-hour room lifetime. For a public deployment, use a trusted administrative job to recursively delete expired room documents and their `members`, `snow`, and `photos` subcollections.
+
+Deploy the rules again whenever `firestore.rules` changes. Until then, the new snow stays unsynced and photos cannot be shared. Moving snow writes to Firestore a few times a second for each person dragging, which counts toward the project's daily quota.
 
 ## Validate the party
 

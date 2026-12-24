@@ -8,6 +8,20 @@ Participants choose their display names. The host can independently grant a gues
 
 Cloud Firestore carries title identifiers, playback, membership, and presence. Source URLs stay in each player. Firestore rules enforce anonymous identity, membership, expiry, and per-member permissions. A kicked identity cannot rejoin. Presence heartbeats let guests pause after a missed host connection. Rooms expire after 12 hours, and hosts can end them sooner. The last five rooms are stored on the device for rejoining.
 
+## Christmas snow
+
+Snow falls and settles on the player's seek bar. Moving the cursor through it pushes it into piles. Pressing on settled snow and dragging scoops a snowball, which grows as it rolls along the bar. Balls can be picked up, dropped, stacked, or flicked upward at the screen, where they splat and melt. Two or three stacked balls become a snowman that strolls, waves, hops, and dances. Dragging its bottom ball moves the whole snowman, and flicking it throws every ball.
+
+A mostly sideways flick tosses the ball along the bar instead. It flies in an arc, bounces off both ends, and rolls to a stop. If it hits a resting ball, that ball and everything stacked on it are knocked off, so aiming high takes only a snowman's head. The thrower's device works out the hit and shares the result, so everyone sees the same one.
+
+Everyone in a party sees the same scene and can touch any ball. Falling flakes, snowman moves, throws, and drops are calculated from the shared party clock, so only actions are written: one document per snowball in `watchParties/{code}/snow` (16 reused slots) and one `drift` document whose columns merge. A held ball is sent about five times a second while it moves, with its holder's name shown above it on other screens. Throws play in full from the moment they arrive, so a slow connection delays them but does not cut them short. A holder that disappears drops the ball after 12 seconds. Positions are measured in thousandths of the seek bar's width, so screen sizes do not matter.
+
+Snow belongs to the seek bar: when a person's controls hide, all snow hides on that person's screen only. The seek bar itself stays clickable because only the snow above it reacts. Outside a party the snow is local and is not saved. Whoever changes a ball signs it (`by`), even if someone else made it, because the Firestore rules reject any other signature. A rejected snow change is logged, returns to the shared state, and never interrupts the party.
+
+## Member photos
+
+Each member can share one photo from the party dialog. It replaces their initial, and anyone in the party can click it to enlarge it. The device shrinks and re-encodes the picture as JPEG, which also removes metadata such as location, and stores it in `watchParties/{code}/photos/{uid}`. Only its owner can change or remove it. Leaving the party removes it, and kicked members' photos are hidden.
+
 ## Reactions
 
 In the player, party members can send a reaction from the smiley button next to the volume control: one of eight presets or any single emoji they type. Everyone else sees that emoji fall across the screen for a few seconds, with a toast naming the sender. The sender sees their own burst immediately. Each reaction is stored as `reaction: { emoji, at }` on the sender's own member document, so the existing members listener delivers it and nothing accumulates. Firestore rules allow only the member to set it, require a server timestamp, cap it at 16 characters with no letters, spaces, or angle brackets, and limit each member to one reaction per second. Reactions older than five seconds (seen when joining or reconnecting) are not replayed.

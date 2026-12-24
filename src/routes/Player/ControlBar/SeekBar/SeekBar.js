@@ -15,7 +15,7 @@ const styles = require('./styles');
 
 const formatLiveDelay = (delay) => `−${formatTime(Math.max(0, delay)).replace(/^00:/, '').replace(/^0(?=\d:)/, '')}`;
 
-const SeekBar = ({ className, time, duration, buffered, onSeekRequested, onPlayRequested, introOutro, playbackSpeed, live, liveTiming, seekable, paused, buffering }) => {
+const SeekBar = ({ className, trackRef: sliderRef, time, duration, buffered, onSeekRequested, onPlayRequested, introOutro, playbackSpeed, live, liveTiming, seekable, paused, buffering }) => {
     const { t } = useTranslation();
     const minimum = live && seekable ? liveTiming.start : 0;
     const maximum = live ? seekable ? liveTiming.end : 100 : duration;
@@ -24,7 +24,6 @@ const SeekBar = ({ className, time, duration, buffered, onSeekRequested, onPlayR
     // Show playback progress without seeking, e.g. for a party guest without Seek permission.
     const readOnly = disabled && positionKnown && !live;
     const routeFocused = useRouteFocused();
-    const sliderRef = React.useRef(null);
     const [seekTime, setSeekTime] = React.useState(null);
     const [hover, setHover] = React.useState(null);
     const displayedTime = seekTime !== null ? seekTime : time;
@@ -141,6 +140,7 @@ const SeekBar = ({ className, time, duration, buffered, onSeekRequested, onPlayR
 
 SeekBar.propTypes = {
     className: PropTypes.string,
+    trackRef: PropTypes.object.isRequired,
     time: PropTypes.number,
     duration: PropTypes.number,
     buffered: PropTypes.number,

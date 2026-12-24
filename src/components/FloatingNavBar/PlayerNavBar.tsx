@@ -5,6 +5,7 @@ import { default as Icon } from '@stremio/stremio-icons/react';
 import Button from 'stremio/components/Button';
 import useFullscreen from 'stremio/common/Fullscreen';
 import usePWA from 'stremio/common/usePWA';
+import PartyButton from 'stremio/party/PartyButton';
 import PlayerClock from './PlayerClock';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
@@ -19,10 +20,11 @@ type Props = {
     title?: string;
     hdrInfo?: HdrInfo;
     showClock?: boolean;
+    onOpenParty?: () => void;
     onMouseDown?: React.MouseEventHandler;
 };
 
-const PlayerNavBar = memo(({ className, title, hdrInfo, showClock, onMouseDown }: Props) => {
+const PlayerNavBar = memo(({ className, title, hdrInfo, showClock, onOpenParty, onMouseDown }: Props) => {
     const { t } = useTranslation();
     const navigate = useNavigate();
     const [fullscreen, requestFullscreen, exitFullscreen, , supported] = useFullscreen();
@@ -47,6 +49,7 @@ const PlayerNavBar = memo(({ className, title, hdrInfo, showClock, onMouseDown }
                     )}
                 </div>
                 <div className={styles['player-actions']}>
+                    {onOpenParty && <PartyButton onOpen={onOpenParty} />}
                     {showClock && <PlayerClock />}
                     {!isIOSPWA && supported && (
                         <Button

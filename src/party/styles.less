@@ -37,6 +37,8 @@
     box-sizing: border-box;
     width: min(31rem, calc(100vw - 2rem));
     max-height: calc(100vh - 2rem);
+    // The app resets every margin, which would pin the dialog to the top left corner.
+    margin: auto;
     padding: 2rem;
     overflow-y: auto;
     border: 1px solid #51416d;

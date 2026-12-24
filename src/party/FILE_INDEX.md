@@ -11,4 +11,11 @@
 - `ReactionPicker.tsx` — control-bar smiley button with preset emojis and a custom single-emoji input.
 - `ReactionBursts.tsx` — `PARTICLES` randomizes size, delay, fall, sway, and spin; each burst removes itself after `REACTION.durationMs`. Toasts name the sender.
 - `reactions.less` — picker popover, falling-emoji keyframes, sender toasts; reduced motion hides particles and keeps a fading toast. The app hides overflow on every element, so `.picker` and the control bar's `.control-bar-buttons-container` set `overflow: visible` for the popover.
+- `PartyButton.tsx` — opens the party dialog from every navigation bar style (horizontal, floating, player).
+- `photo.ts` — `preparePhoto` re-encodes a picked image until it fits one Firestore document; `PHOTO` holds the limits that `firestore.rules` repeats.
+- `MemberPhoto.tsx` — `MemberAvatar` (photo or initial), `PhotoControls` (own row), and `PhotoViewer` (enlarged photo dialog).
+- `snow/model.ts` — pure shared-snow rules. `depthAt`, `plough`, and `scoop` handle the snow on the bar; `ballPosition` and `snowmanPose` derive motion from the party clock; `toss`, `findHit`, and `knock` handle sideways throws and hits; `findSupport` stacks balls; `claimSlot` reuses ball documents; `readBall` and `readColumns` sanitize room data.
+- `snow/scene.ts` — `createSnowScene` runs the canvas: pointer gestures (`grab`, `drag`, `release`), hit testing that leaves the seek bar usable, throttled sends (`SEND`), easing of other people's held balls and snow, `checkShots` for this device's tosses, and `tagsFor` for the names on balls others move.
+- `snow/draw.ts` — `drawScene` paints flakes, snow, balls, snowmen, and splats in world units.
+- `snow/SnowLayer.tsx` — connects one scene to the player and the party. Outside a party the scene stays local.
 - `usePartyPlayback.ts` — `usePartyPlayback` applies scheduled commands, corrects drift, and handles host and guest buffering.

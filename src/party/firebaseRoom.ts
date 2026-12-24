@@ -2,8 +2,10 @@ import { FirebaseError, initializeApp, type FirebaseOptions } from 'firebase/app
 import { connectAuthEmulator, getAuth, signInAnonymously } from 'firebase/auth';
 import {
     collection, connectFirestoreEmulator, doc, getDocFromServer, getFirestore, onSnapshot,
-    runTransaction, serverTimestamp, updateDoc, type DocumentData, type Timestamp,
+    deleteDoc, runTransaction, serverTimestamp, setDoc, updateDoc, type DocumentData, type Timestamp,
 } from 'firebase/firestore';
+import { PHOTO, validPhoto } from './photo';
+import { SNOW, readBall, readColumns, type Ball, type Columns } from './snow/model';
 import {
     COMMAND, MEMBER, NO_PERMISSIONS, PARTY, PARTY_CONFIGURATION_REQUIRED, canControl, initialPlayback,
     memberOnline, memberPlaybackIntent, nextPlayback, partyCode, pointAt, positionAt, sameMedia,
@@ -58,6 +60,8 @@ function initializeRoomClient() {
     const roomRef = (code: string) => doc(database, PARTY.root, code);
     const membersRef = (code: string) => collection(roomRef(code), PARTY.members);
     const memberRef = (code: string, uid: string) => doc(membersRef(code), uid);
+    const snowRef = (code: string) => collection(roomRef(code), SNOW.collection);
+    const photosRef = (code: string) => collection(roomRef(code), PHOTO.collection);
 
     async function identify() {
         await auth.authStateReady();
@@ -247,6 +251,37 @@ function initializeRoomClient() {
         setName: (code: string, uid: string, name: string) => updateDoc(memberRef(code, uid), { name }),
         react: (code: string, uid: string, emoji: string) =>
             updateDoc(memberRef(code, uid), { reaction: { emoji, at: serverTimestamp() } }),
+        watchSnow(
+            code: string,
+            onBall: (slot: number, ball: Ball | null) => void,
+            onColumns: (columns: Columns) => void,
+            onError: (error: Error) => void,
+        ) {
+            return onSnapshot(snowRef(code), (snapshot) => {
+                snapshot.docChanges().forEach(({ type, doc: entry }) => {
+                    const data = type === 'removed' ? {} : entry.data();
+                    if (entry.id === SNOW.driftId) {
+                        onColumns(readColumns(data.columns ?? {}));
+                        return;
+                    }
+                    const slot = Number(entry.id.slice(SNOW.ballPrefix.length));
+                    if (Number.isInteger(slot) && slot >= 0 && slot < SNOW.slots) onBall(slot, readBall(data));
+                });
+            }, onError);
+        },
+        saveSnowball: (code: string, slot: number, ball: Ball) => setDoc(doc(snowRef(code), `${SNOW.ballPrefix}${slot}`), ball),
+        // Merging lets people push snow in different places at the same time.
+        saveSnowColumns: (code: string, columns: Columns) => setDoc(doc(snowRef(code), SNOW.driftId), { columns }, { merge: true }),
+        watchPhotos(code: string, onPhotos: (photos: Record<string, string>) => void, onError: (error: Error) => void) {
+            return onSnapshot(photosRef(code), (snapshot) => {
+                onPhotos(Object.fromEntries(snapshot.docs.flatMap((entry) => {
+                    const { image } = entry.data();
+                    return validPhoto(image) ? [[entry.id, image]] : [];
+                })));
+            }, onError);
+        },
+        savePhoto: (code: string, uid: string, image: string) => setDoc(doc(photosRef(code), uid), { image, at: serverTimestamp() }),
+        removePhoto: (code: string, uid: string) => deleteDoc(doc(photosRef(code), uid)),
         setPermission: (code: string, uid: string, permission: Permission, enabled: boolean) =>
             updateDoc(memberRef(code, uid), `permissions.${permission}`, enabled),
         kick: (code: string, uid: string) => updateDoc(memberRef(code, uid), { status: MEMBER.kicked }),

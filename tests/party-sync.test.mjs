@@ -1,6 +1,111 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { guestPlaybackAction, initialPlayback, nextPlayback, PARTY, STATUS, pointAt, positionAt, validCode, validReaction, partyCode, COMMAND, MEMBER, NO_PERMISSIONS, REACTION } from '../src/party/model.ts';
+import { PHOTO } from '../src/party/photo.ts';
+import {
+    BALL, MOTION, SNOW, ballPosition, claimSlot, depthAt, findHit, findSupport, isGone, isResting, knock, plough, readBall, readColumns, scoop, settle,
+    stackAbove, toss, touching,
+} from '../src/party/snow/model.ts';
+
+const snowball =(changes = {}) => ({
+    motion: MOTION.drop, x: 500, y: 20, radius: 20, targetX: 0, targetY: 0, on: null, by: 'a', at: 0, seed: 1, ...changes,
+});
+const totalSnow = (columns, now) => Array.from({ length: SNOW.columns }, (_, index) => depthAt(columns, index, now)).reduce((sum, depth) => sum + depth, 0);
+
+test('pushed snow piles up without being lost, and cleared snow returns', () => {
+    const pushed = plough({}, 200, 600, 0);
+    assert.ok(Math.abs(totalSnow(pushed, 0) - totalSnow({}, 0)) < 1e-6);
+    assert.ok(depthAt(pushed, 30, 0) > depthAt({}, 30, 0));
+    assert.ok(depthAt(pushed, 15, 0) < depthAt({}, 15, 0));
+    assert.equal(depthAt(pushed, 15, SNOW.regrowMsPerUnit * SNOW.maxDepth), depthAt({}, 15, 0));
+    let heap = {};
+    for (let index = 0; index < 200; index++) heap = plough(heap, 0, SNOW.width, 0);
+    Object.values(heap).forEach(({ depth }) => assert.ok(depth >= 0 && depth <= SNOW.maxDepth + 1e-6));
+});
+
+test('rolling through snow grows a ball up to its limit', () => {
+    let rolled = { columns: {}, radius: BALL.minRadius };
+    for (let x = 0; x <= SNOW.width; x += 10) {
+        const next = scoop(rolled.columns, x, rolled.radius, 0);
+        assert.ok(next.radius >= rolled.radius && next.radius <= BALL.maxRadius);
+        rolled = next;
+    }
+    assert.ok(rolled.radius > BALL.minRadius * 2);
+});
+
+test('stacked balls form a snowman that moves together, up to three high', () => {
+    const balls = [snowball({ radius: 30 }), snowball({ y: 200, on: 0 }), snowball({ y: 300, x: 510 }), snowball({ y: 400 }), ...Array(12).fill(null)];
+    assert.deepEqual(stackAbove(balls, 0), [1]);
+    // The snowman has strolled away from where it was built, so aim at where it is now.
+    const { x } = ballPosition(balls, 1, 5000);
+    assert.equal(findSupport(balls, 2, { x, y: 300 }, 5000), 1);
+    balls[2] = { ...balls[2], on: 1 };
+    assert.deepEqual(stackAbove(balls, 0), [1, 2]);
+    assert.equal(findSupport(balls, 3, { x, y: 400 }, 5000), null);
+    const [base, body, head] = [0, 1, 2].map((slot) => ballPosition(balls, slot, 9000));
+    assert.notEqual(base.x, 500);
+    assert.equal(body.x, base.x);
+    assert.equal(head.x, base.x);
+    assert.ok(head.y > body.y && body.y > base.y);
+    // A ball that loses both its base and its head lies still.
+    balls[0] = { ...balls[0], motion: MOTION.thrown };
+    balls[2] = null;
+    assert.equal(ballPosition(balls, 1, 9000).x, 500);
+    const loop = [snowball({ on: 1 }), snowball({ on: 0 }), ...Array(14).fill(null)];
+    assert.ok(Number.isFinite(ballPosition(loop, 0, 5000).y));
+});
+
+test('a sideways toss stays on the bar, knocks down a snowman and leaves what it did not reach', () => {
+    const bounced = toss(snowball({ x: 900 }), { x: 5, y: 0 }, 0);
+    for (let now = 0; now < 5000; now += 50) {
+        const { x, y } = ballPosition([bounced], 0, now);
+        assert.ok(x >= bounced.radius && x <= SNOW.width - bounced.radius && y >= bounced.radius);
+    }
+    assert.equal(isResting(bounced, 0), false);
+    assert.equal(isResting(bounced, 5000), true);
+
+    const time = 1000;
+    const scene = (y) => [snowball({ radius: 30, x: 500, at: time }), snowball({ y: 60, on: 0 }), snowball({ y: 90, on: 1 }),
+        toss(snowball({ x: 300, y }), { x: 1.5, y: 0 }, time), ...Array(12).fill(null)];
+    const low = scene(20);
+    const hit = findHit(low, 3, time, time + 2000, new Set([3]));
+    assert.ok(hit && hit.velocityX > 0);
+    assert.equal(findHit(low, 3, time, time + 2000, new Set([0, 1, 2, 3])), null);
+    assert.equal(findHit([snowball({ motion: MOTION.held, x: 400 }), ...low.slice(3)], 1, time, time + 300, new Set([1])), null);
+
+    const beheaded = scene(110);
+    const headshot = findHit(beheaded, 3, time, time + 2000, new Set([3]));
+    assert.equal(headshot.slot, 2);
+    const changes = new Map(knock(beheaded, 3, headshot));
+    assert.deepEqual([...changes.keys()].sort(), [2, 3]);
+    assert.equal(changes.get(2).on, null);
+    const after = beheaded.map((ball, slot) => changes.get(slot) ?? ball);
+    assert.deepEqual(stackAbove(after, 0), [1]);
+    assert.ok(ballPosition(after, 2, headshot.at + 3000).x > ballPosition(beheaded, 2, headshot.at).x);
+    assert.ok(touching(after, 1, headshot.at).has(0));
+    assert.ok(readBall(changes.get(2)));
+});
+
+test('snowball slots are reused after a splat melts and abandoned balls drop', () => {
+    const thrown = snowball({ motion: MOTION.thrown });
+    const melted = BALL.flightMs + BALL.splatMs + 1;
+    assert.equal(isGone(thrown, melted - 1), false);
+    assert.equal(isGone(thrown, melted), true);
+    const full = Array.from({ length: SNOW.slots }, (_, index) => snowball({ at: index === 6 ? -1 : index }));
+    assert.equal(claimSlot(full, 100), 6);
+    assert.equal(claimSlot(full.map((ball) => ({ ...ball, motion: MOTION.held })), 100), null);
+    const held = snowball({ motion: MOTION.held });
+    assert.equal(settle(held, BALL.heldTimeoutMs).motion, MOTION.held);
+    assert.equal(settle(held, BALL.heldTimeoutMs + 1).motion, MOTION.drop);
+});
+
+test('malformed snow from the room is ignored or clamped', () => {
+    assert.equal(readBall({}), null);
+    assert.equal(readBall(snowball({ motion: 'explode' })), null);
+    assert.equal(readBall(snowball({ radius: 9999 })).radius, BALL.maxRadius);
+    assert.equal(readBall(snowball({ on: 99 })).on, null);
+    assert.deepEqual(readColumns({ 3: { depth: 999, at: 1 }, 4: 'x', 99: { depth: 1, at: 1 } }), { 3: { depth: SNOW.maxDepth, at: 1 } });
+});
 
 test('reactions accept exactly one emoji, including sequences and flags', () => {
     REACTION.presets.forEach((emoji) => assert.ok(validReaction(emoji), emoji));
@@ -107,6 +212,33 @@ test('Firestore enforces invite membership, independent playback grants and room
         await denied(updateDoc(membership(guest), reaction('🎉')));
         assert.equal((await getDocFromServer(membership(owner, guest.uid))).data().reaction.emoji, '🔥');
 
+        const snow = (client, id) => doc(room(client), SNOW.collection, id);
+        const ball = {
+            motion: MOTION.drop, x: 500, y: 20.5, radius: 20, targetX: 0, targetY: 0, on: null, by: guest.uid, at: Date.now(), seed: 7,
+        };
+        await setDoc(snow(guest, `${SNOW.ballPrefix}3`), ball);
+        assert.equal((await getDocFromServer(snow(owner, `${SNOW.ballPrefix}3`))).data().x, 500);
+        await setDoc(snow(owner, `${SNOW.ballPrefix}3`), { ...ball, by: owner.uid, motion: MOTION.held });
+        await setDoc(snow(guest, `${SNOW.ballPrefix}3`), { ...ball, motion: MOTION.tossed, targetX: -120.5 });
+        await setDoc(snow(guest, `${SNOW.ballPrefix}3`), { ...ball, motion: MOTION.knocked });
+        await denied(setDoc(snow(guest, `${SNOW.ballPrefix}3`), { ...ball, by: owner.uid }));
+        await denied(setDoc(snow(guest, `${SNOW.ballPrefix}${SNOW.slots}`), ball));
+        await denied(setDoc(snow(guest, `${SNOW.ballPrefix}4`), { ...ball, note: 'hello' }));
+        await denied(setDoc(snow(guest, `${SNOW.ballPrefix}4`), { ...ball, x: 'left' }));
+        const push = (client, index) => setDoc(snow(client, SNOW.driftId), { columns: { [index]: { depth: 12.5, at: Date.now() } } }, { merge: true });
+        await Promise.all([push(guest, 0), push(owner, SNOW.columns - 1)]);
+        assert.deepEqual(Object.keys((await getDocFromServer(snow(owner, SNOW.driftId))).data().columns).sort(), ['0', `${SNOW.columns - 1}`]);
+        await denied(push(guest, SNOW.columns));
+
+        const photo = (client, uid = client.uid) => doc(room(client), PHOTO.collection, uid);
+        const picture = (length) => ({ image: PHOTO.prefix.padEnd(length, 'A'), at: serverTimestamp() });
+        await denied(setDoc(photo(guest, owner.uid), picture(1000)));
+        await denied(setDoc(photo(guest), picture(PHOTO.maxLength + 1)));
+        await denied(setDoc(photo(guest), { image: 'https://example.com/a.jpg', at: serverTimestamp() }));
+        await setDoc(photo(guest), picture(PHOTO.maxLength));
+        assert.equal((await getDocFromServer(photo(owner, guest.uid))).data().image.length, PHOTO.maxLength);
+        await denied(deleteDoc(photo(owner, guest.uid)));
+
         const titleChange = new Promise((resolve, reject) => {
             unsubscribe = onSnapshot(room(guest), (snapshot) => {
                 if (!snapshot.metadata.fromCache && snapshot.data()?.mediaRevision === 1) resolve(snapshot.data());
@@ -150,6 +282,10 @@ test('Firestore enforces invite membership, independent playback grants and room
         assert.equal((await getDocFromServer(room(guest))).data().mediaRevision, 1);
         await updateDoc(membership(owner, guest.uid), { status: MEMBER.kicked });
         await denied(getDocFromServer(room(guest)));
+        await denied(getDocFromServer(photo(guest)));
+        await denied(setDoc(photo(guest), picture(1000)));
+        await denied(setDoc(snow(guest, `${SNOW.ballPrefix}5`), ball));
+        await deleteDoc(photo(guest));
         await denied(deleteDoc(membership(guest)));
         await denied(setDoc(membership(guest), newMember('Sam')));
 

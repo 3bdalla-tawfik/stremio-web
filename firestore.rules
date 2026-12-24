@@ -119,6 +119,36 @@ service cloud.firestore {
                     && !playback.target.playing && !playback.autoResume));
         }
 
+        function canView(code) {
+            let room = get(roomPath(code)).data;
+            return withinLifetime(room) && (ownedBy(room) || activeMember(code));
+        }
+
+        function canDecorate(code) {
+            return openRoom(get(roomPath(code)).data) && activeMember(code);
+        }
+
+        // Clients clamp the values they draw. Rules keep documents small and typed.
+        function validSnowball(ball) {
+            return ball.keys().hasAll(['motion', 'x', 'y', 'radius', 'targetX', 'targetY', 'on', 'by', 'at', 'seed'])
+                && ball.keys().hasOnly(['motion', 'x', 'y', 'radius', 'targetX', 'targetY', 'on', 'by', 'at', 'seed'])
+                && ball.motion in ['held', 'drop', 'thrown', 'tossed', 'knocked'] && ball.by == request.auth.uid
+                && ball.x is number && ball.y is number && ball.radius is number
+                && ball.targetX is number && ball.targetY is number
+                && (ball.on == null || ball.on is int) && ball.at is int && ball.seed is int;
+        }
+
+        function validDrift(drift) {
+            return drift.keys().hasOnly(['columns']) && drift.columns is map && drift.columns.size() <= 50
+                && drift.columns.keys().join(',').matches('^([0-9]|[1-4][0-9])?(,([0-9]|[1-4][0-9]))*$');
+        }
+
+        function validPhoto(photo) {
+            return photo.keys().hasOnly(['image', 'at']) && photo.at == request.time
+                && photo.image is string && photo.image.size() <= 400000
+                && photo.image.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$');
+        }
+
         match /watchParties/{code} {
             allow get: if request.auth != null && (resource == null ||
                 (withinLifetime(resource.data) && (ownedBy(resource.data) || activeMember(code))));
@@ -151,10 +181,27 @@ service cloud.firestore {
                 );
             }
 
-            match /members/{uid} {
-                allow get: if request.auth != null && (request.auth.uid == uid || canListMembers(code));
+            match /snow/{id} {
+                allow read: if request.auth != null && canView(code);
 
-                allow list: if request.auth != null && canListMembers(code);
+                allow create, update: if request.auth != null && canDecorate(code)
+                    && ((id == 'drift' && validDrift(request.resource.data))
+                        || (id.matches('^ball-([0-9]|1[0-5])$') && validSnowball(request.resource.data)));
+            }
+
+            match /photos/{uid} {
+                allow read: if request.auth != null && canView(code);
+
+                allow create, update: if request.auth != null && request.auth.uid == uid
+                    && canDecorate(code) && validPhoto(request.resource.data);
+
+                allow delete: if request.auth != null && request.auth.uid == uid;
+            }
+
+            match /members/{uid} {
+                allow get: if request.auth != null && (request.auth.uid == uid || canView(code));
+
+                allow list: if request.auth != null && canView(code);
 
                 allow create: if request.auth != null && request.auth.uid == uid
                     && openRoom(getAfter(roomPath(code)).data)
@@ -169,11 +216,6 @@ service cloud.firestore {
 
                 allow delete: if request.auth != null && request.auth.uid == uid && resource.data.status == 'active'
                     && get(roomPath(code)).data.host != uid;
-
-                function canListMembers(code) {
-                    let room = get(roomPath(code)).data;
-                    return withinLifetime(room) && (ownedBy(room) || activeMember(code));
-                }
 
                 function validMemberUpdate(code, uid) {
                     let next = request.resource.data;

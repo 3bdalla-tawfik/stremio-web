@@ -1,0 +1,18 @@
+// Copyright (C) 2017-2026 Smart code 203358507
+
+// Covers the player so snowballs can hit any part of the screen.
+// The scene turns pointer events on only while the cursor is over snow.
+.snow {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    pointer-events: none;
+
+    // Matches the fade of the player's controls. The last frame stays in place while it fades.
+    &.hidden {
+        opacity: 0;
+        transition: opacity 200ms;
+    }
+}

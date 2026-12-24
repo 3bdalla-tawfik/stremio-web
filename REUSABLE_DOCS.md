@@ -16,6 +16,10 @@
 
 `getRecentParties`, `rememberParty` — `src/party/localPartySettings.ts` — read and update the five most recent device-local rooms — `rememberParty(entry)`
 
+`preparePhoto`, `validPhoto` — `src/party/photo.ts` — shrink a picked image to a JPEG data URL that fits a Firestore document — `await preparePhoto(file)`
+
+`noise` — `src/party/snow/model.ts` — integer hash that gives every client the same pseudo-random value from 0 to 1 — `noise(seed, step)`
+
 ## Services
 
 `getRoomClient` — `src/party/firebaseRoom.ts` — initialize the party Firebase client and manage Firestore rooms, presence, member grants, and playback commands — `getRoomClient()`
@@ -23,6 +27,12 @@
 `StaticAppServer` — `desktop/StaticAppServer.cs` — serve the bundled interface on loopback while the Windows shell runs — `StaticAppServer(appDirectory, address).Start()`
 
 ## Components and hooks
+
+`PartyButton` — `src/party/PartyButton.tsx` — Watch Party button for navigation bars — `<PartyButton onOpen? />`
+
+`SnowLayer` — `src/party/snow/SnowLayer.tsx` — shared interactive snow over the player — `<SnowLayer trackRef controlsRef visible interactive onHold />`
+
+`MemberAvatar`, `PhotoControls`, `PhotoViewer` — `src/party/MemberPhoto.tsx` — member photo, upload buttons, and enlarged view — `<PhotoViewer photo name onClose />`
 
 `ReactionPicker` — `src/party/ReactionPicker.tsx` — party reaction button and emoji popover for the player control bar — `<ReactionPicker className iconClassName />`
 
