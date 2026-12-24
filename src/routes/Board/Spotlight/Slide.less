@@ -27,6 +27,11 @@
         visibility: visible;
         transform: none;
         transition-delay: 0.18s, 0.18s, 0s;
+        animation: slide-enter 0.6s @ease 0.18s backwards;
+
+        &.prev {
+            --slide-offset: -16px;
+        }
     }
 
     .title {
@@ -79,7 +84,8 @@
             height: 4rem;
             padding: 0 2.25rem 0 1.75rem;
             border-radius: 4rem;
-            background-color: var(--primary-accent-color);
+            color: var(--accent-foreground-color);
+            background-color: var(--accent-background-color);
             font-size: 1.1rem;
             font-weight: 600;
             transition: filter 0.15s ease;
@@ -155,6 +161,12 @@
             transform: scale(0.86);
             transition: transform 0.15s @ease;
         }
+    }
+}
+
+@keyframes slide-enter {
+    from {
+        translate: var(--slide-offset, 16px);
     }
 }
 
@@ -248,6 +260,7 @@
 
         &.on {
             transition-delay: 0.18s, 0s;
+            animation: none;
         }
 
         .actions .watch .icon, .actions .round .icon, .actions .watch:active .icon, .actions .round:active .icon {

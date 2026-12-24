@@ -9,8 +9,8 @@
     width: 100%;
     height: @hero-height;
     isolation: isolate;
-    color: var(--primary-foreground-color);
-    touch-action: pan-y;
+    color: var(--foreground-color-primary);
+    touch-action: pan-y pinch-zoom;
 
     * {
         scroll-margin-top: 100vh;
@@ -71,7 +71,7 @@
             bottom: 0;
             left: 0;
             z-index: 1;
-            background: linear-gradient(90deg, fade(@scrim-color, 88%) 0%, fade(@scrim-color, 70%) 22%, fade(@scrim-color, 38%) 42%, fade(@scrim-color, 10%) 60%, fade(@scrim-color, 0%) 74%);
+            background: linear-gradient(90deg, @scrim-color, color-mix(in srgb, @scrim-color 82%, transparent) 28%, transparent 70%);
         }
     }
 
@@ -81,6 +81,10 @@
         bottom: @pager-bottom;
         z-index: 4;
     }
+}
+
+.spotlight:has(:focus-visible) {
+    --spotlight-play-state: paused;
 }
 
 @media (hover: hover) {
@@ -105,7 +109,7 @@
             }
 
             .scrim {
-                background: linear-gradient(180deg, fade(@scrim-color, 0%) 28%, fade(@scrim-color, 55%) 62%, fade(@scrim-color, 86%) 100%);
+                background: linear-gradient(180deg, transparent 20%, color-mix(in srgb, @scrim-color 65%, transparent) 52%, @scrim-color 100%);
             }
         }
 
@@ -133,5 +137,23 @@
     .spotlight .art .backdrop .image, .spotlight .art .backdrop.on .image {
         transform: none;
         transition: none;
+    }
+}
+
+@media @desktop {
+    :global(html[data-color-scheme="light"]) .spotlight .art .scrim {
+        background: linear-gradient(90deg, color-mix(in srgb, @scrim-color 97%, transparent) 0%, color-mix(in srgb, @scrim-color 90%, transparent) 24%, color-mix(in srgb, @scrim-color 58%, transparent) 42%, color-mix(in srgb, @scrim-color 16%, transparent) 60%, color-mix(in srgb, @scrim-color 0%, transparent) 74%);
+    }
+}
+
+:global(html[data-seasonal]) .spotlight .art {
+    @seasonal-mask: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.26) calc(@nav-size - 1rem), #000 calc(@nav-size + 5rem), #000 68%, transparent 100%);
+    -webkit-mask-image: @seasonal-mask;
+    mask-image: @seasonal-mask;
+
+    @media @mobile {
+        @seasonal-mask: linear-gradient(180deg, transparent 3%, #000 22%, #000 65%, transparent 100%);
+        -webkit-mask-image: @seasonal-mask;
+        mask-image: @seasonal-mask;
     }
 }

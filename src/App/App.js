@@ -2,25 +2,48 @@
 
 require('spatial-navigation-polyfill');
 const React = require('react');
+const PropTypes = require('prop-types');
 const { useTranslation } = require('react-i18next');
-const { createPath, useLocation, useNavigate } = require('react-router');
+const { useNavigate, useLocation, createPath } = require('react-router');
+const { applyTheme, resolveThemeId } = require('stremio/themes');
+const { default: useNow } = require('stremio/common/useNow');
 const { useCore } = require('stremio/core');
 const { PartyProvider } = require('stremio/party/PartyProvider');
 const { Routes, useGoBack } = require('stremio-router');
 const { Chromecast, ServicesProvider, GamepadProvider } = require('stremio/services');
 const { FullscreenProvider, ToastProvider, TooltipProvider, ShortcutsProvider, DiscordProvider, CONSTANTS, useBinaryState, useProfile, withCoreSuspender, usePlatform } = require('stremio/common');
-const ServicesToaster = require('./ServicesToaster');
 const SearchParamsHandler = require('./SearchParamsHandler');
 const DeepLinkHandler = require('./DeepLinkHandler');
 const { default: ShellOpenHandler } = require('./ShellOpenHandler');
 const { default: UpdaterBanner } = require('./UpdaterBanner');
 const { default: ShortcutsModal } = require('./ShortcutsModal');
 const { default: GamepadModal } = require('./GamepadModal');
+const { default: ProfileSessionGate } = require('./ProfileSessionGate');
 const { default: useInterfaceScale } = require('./useInterfaceScale');
 const styles = require('./styles');
 
 const ProtectedRoutes = withCoreSuspender(Routes);
 const NAVIGATE_TABS_ROUTES = ['/', '/discover', '/library', '/calendar', '/addons', '/settings'];
+
+const ThemeSync = React.memo(({ interfaceTheme, hasPremium }) => {
+    const now = useNow(true, 60000);
+    const appliedTheme = React.useRef();
+
+    React.useEffect(() => {
+        const date = new Date(now);
+        const id = resolveThemeId(interfaceTheme, hasPremium, date);
+        if (id === appliedTheme.current) return;
+        applyTheme(id, date);
+        appliedTheme.current = id;
+    }, [interfaceTheme, hasPremium, now]);
+
+    return null;
+});
+
+ThemeSync.propTypes = {
+    interfaceTheme: PropTypes.string,
+    hasPremium: PropTypes.bool.isRequired,
+};
 
 const App = () => {
     const core = useCore();
@@ -120,7 +143,9 @@ const App = () => {
     }, [profile.settings, i18n, shell]);
 
     React.useEffect(() => {
-        const onWindowFocus = () => {
+        const syncWithAPI = () => {
+            if (!navigator.onLine) return;
+
             core.transport.dispatch({
                 action: 'Ctx',
                 args: {
@@ -157,11 +182,23 @@ const App = () => {
             });
         };
 
-        onWindowFocus();
-        window.addEventListener('focus', onWindowFocus);
+        if (window.stremio_server_ipc_key) {
+            core.transport.dispatch({
+                action: 'StreamingServer',
+                args: {
+                    action: 'SetIpcKey',
+                    args: window.stremio_server_ipc_key,
+                },
+            });
+        }
+
+        syncWithAPI();
+        window.addEventListener('focus', syncWithAPI);
+        window.addEventListener('online', syncWithAPI);
 
         return () => {
-            window.removeEventListener('focus', onWindowFocus);
+            window.removeEventListener('focus', syncWithAPI);
+            window.removeEventListener('online', syncWithAPI);
         };
     }, [core.transport]);
 
@@ -179,13 +216,15 @@ const App = () => {
                                     {
                                         gamepadModalOpen && <GamepadModal onClose={closeGamepadModal}/>
                                     }
-                                    <ServicesToaster />
+                                    <ThemeSync interfaceTheme={profile.settings?.interfaceTheme} hasPremium={profile.hasPremium} />
                                     <SearchParamsHandler />
                                     <DeepLinkHandler />
                                     <ShellOpenHandler />
                                     <UpdaterBanner className={styles['updater-banner-container']} />
                                     <PartyProvider>
-                                        <ProtectedRoutes />
+                                        <ProfileSessionGate>
+                                            <ProtectedRoutes />
+                                        </ProfileSessionGate>
                                     </PartyProvider>
                                 </DiscordProvider>
                             </FullscreenProvider>

@@ -29,7 +29,7 @@ const GamepadProvider = ({ enabled, onGuide, children }: GamepadProviderProps) =
     const { t } = useTranslation();
     const toast = useToast();
     const connectedGamepads = useRef<number>(0);
-    const lastButtonState = useRef<number[]>([]);
+    const lastButtonState = useRef<Map<number, number>>(new Map());
     const lastButtonPressedTime = useRef<number>(0);
     const axisTimer = useRef<number>(0);
     const axisTimerRight = useRef<number>(0);
@@ -97,7 +97,8 @@ const GamepadProvider = ({ enabled, onGuide, children }: GamepadProviderProps) =
         });
     }, [toast, t]);
 
-    const onGamepadDisconnected = useCallback(() => {
+    const onGamepadDisconnected = useCallback((e: GamepadEvent) => {
+        lastButtonState.current.delete(e.gamepad.index);
         const remaining = Array.from(navigator.getGamepads()).filter(
             (gp) => gp !== null
         ) as Gamepad[];
@@ -154,27 +155,40 @@ const GamepadProvider = ({ enabled, onGuide, children }: GamepadProviderProps) =
 
                 connectedGamepads.current = controllers.length;
 
-                controllers.forEach((controller, index) => {
+                const activeIndices = new Set(controllers.map((controller) => controller.index));
+                lastButtonState.current.forEach((_, idx) => {
+                    if (!activeIndices.has(idx)) {
+                        lastButtonState.current.delete(idx);
+                    }
+                });
+
+                controllers.forEach((controller) => {
                     const buttonsState = controller.buttons.reduce(
-                        (buttons, button, i) => buttons | (button.pressed ? 1 << i : 0),
+                        (buttons, button, i) => buttons | (i < 31 && button.pressed ? 1 << i : 0),
                         0
                     );
 
+                    const prevButtonsState = lastButtonState.current.get(controller.index) ?? 0;
+                    const newlyPressed = buttonsState & ~prevButtonsState;
                     const processButton =
                         currentTime - lastButtonPressedTime.current > 250;
-                    if (
-                        lastButtonState.current[index] !== buttonsState ||
-                        processButton
-                    ) {
-                        lastButtonPressedTime.current = currentTime;
-                        lastButtonState.current[index] = buttonsState;
+                    const repeatMask = (1 << 2) | (1 << 3) | (1 << 4) | (1 << 5) | (1 << 12) | (1 << 13) | (1 << 14) | (1 << 15);
+                    const activeButtons = newlyPressed | (processButton ? buttonsState & repeatMask : 0);
+                    lastButtonState.current.set(controller.index, buttonsState);
 
-                        if (buttonsState & (1 << 0)) emit('buttonA');
-                        if (buttonsState & (1 << 1)) emit('buttonB');
-                        if (buttonsState & (1 << 2)) emit('buttonX');
-                        if (buttonsState & (1 << 3)) emit('buttonY');
-                        if (buttonsState & (1 << 4)) emit('buttonLT');
-                        if (buttonsState & (1 << 5)) emit('buttonRT');
+                    if (activeButtons) {
+                        lastButtonPressedTime.current = currentTime;
+
+                        if (activeButtons & (1 << 0)) emit('buttonA');
+                        if (activeButtons & (1 << 1)) emit('buttonB');
+                        if (activeButtons & (1 << 2)) emit('buttonX');
+                        if (activeButtons & (1 << 3)) emit('buttonY');
+                        if (activeButtons & (1 << 4)) emit('buttonLT');
+                        if (activeButtons & (1 << 5)) emit('buttonRT');
+                        if (activeButtons & (1 << 12)) emit('dpad', 'up');
+                        if (activeButtons & (1 << 13)) emit('dpad', 'down');
+                        if (activeButtons & (1 << 14)) emit('dpad', 'left');
+                        if (activeButtons & (1 << 15)) emit('dpad', 'right');
                     }
 
                     const deadZone = 0.05;

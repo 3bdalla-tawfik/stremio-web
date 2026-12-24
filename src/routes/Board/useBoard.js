@@ -21,9 +21,19 @@ const useBoard = () => {
                 args: range
             }
         }, 'board');
-    }, []);
-    const board = useModelState({ model: 'board', action });
-    return [board, loadRange];
+    }, [core.transport]);
+    const loadNextPage = React.useCallback((index) => {
+        core.transport.dispatch({
+            action: 'CatalogsWithExtra',
+            args: {
+                action: 'LoadNextPage',
+                args: index
+            }
+        }, 'board');
+    }, [core.transport]);
+    const board = useModelState({ model: 'board', action, deps: ['ctx'] });
+
+    return [board, loadRange, loadNextPage];
 };
 
 module.exports = useBoard;

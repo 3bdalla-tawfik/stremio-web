@@ -5,22 +5,24 @@ const { useGoBack } = require('stremio-router');
 const PropTypes = require('prop-types');
 const classnames = require('classnames');
 const { default: Icon } = require('@stremio/stremio-icons/react');
-const { Button, Image } = require('stremio/components');
+const { Button } = require('stremio/components');
+const { default: Avatar } = require('stremio/components/Avatar');
+const { default: OfflineIndicator } = require('stremio/components/OfflineIndicator');
 const { useFullscreen } = require('stremio/common/Fullscreen');
-const { useParty } = require('stremio/party/PartyProvider');
+const { default: PartyButton } = require('stremio/party/PartyButton');
 const { useHorizontalNavGamepadNavigation } = require('stremio/services/GamepadNavigation');
 const SearchBar = require('./SearchBar');
 const NavMenu = require('./NavMenu');
 const styles = require('./styles');
 const { t } = require('i18next');
 
-const HorizontalNavBar = React.memo(({ className, route, query, title, backButton, searchBar, fullscreenButton, navMenu, originPath, onBackButtonClick, hdrInfo, onOpenParty, ...props }) => {
+const HorizontalNavBar = React.memo(({ className, route, query, title, backButton, searchBar, fullscreenButton, navMenu, hidden, originPath, onBackButtonClick, hdrInfo, ...props }) => {
     const goBack = useGoBack(originPath);
-    const party = useParty();
     const [fullscreen, requestFullscreen, exitFullscreen, , supported] = useFullscreen();
-    const renderNavMenuLabel = React.useCallback(({ ref, className, onClick, children, }) => (
-        <Button ref={ref} className={classnames(className, styles['button-container'], styles['menu-button-container'])} tabIndex={-1} onClick={onClick}>
-            <Icon className={styles['icon']} name={'person-outline'} />
+    const renderNavMenuLabel = React.useCallback(({ ref, className, onClick, children, avatar, menuOpen, hidden }) => (
+        <Button ref={ref} className={classnames(className, styles['menu-toggle'], styles['menu-button-container'])} onClick={onClick}>
+            <Avatar src={avatar} className={styles['avatar']} small />
+            {!hidden && <Icon name={'caret-down'} className={classnames(styles['icon'], { [styles['open']]: menuOpen })} />}
             {children}
         </Button>
     ), []);
@@ -34,7 +36,7 @@ const HorizontalNavBar = React.memo(({ className, route, query, title, backButto
                     </Button>
                     :
                     <div className={styles['logo-container']}>
-                        <Image
+                        <img
                             className={styles['logo']}
                             src={require('/assets/images/stremio_symbol.png')}
                             alt={' '}
@@ -54,11 +56,7 @@ const HorizontalNavBar = React.memo(({ className, route, query, title, backButto
                     null
             }
             <div className={styles['buttons-container']}>
-                { (navMenu || onOpenParty) && (
-                    <button type={'button'} className={styles['party-button']} onClick={onOpenParty || (() => party.open())}>
-                        {t('WATCH_PARTY_TITLE', { defaultValue: 'Watch Party' })}{party.code ? ' •' : ''}
-                    </button>
-                ) }
+                { navMenu && <PartyButton /> }
                 {
                     hdrInfo && (hdrInfo.gamma === 'pq' || hdrInfo.gamma === 'hlg') ?
                         <div className={styles['hdr-indicator']} title={hdrInfo.gamma === 'pq' ? 'HDR10' : 'HLG'}>
@@ -77,7 +75,10 @@ const HorizontalNavBar = React.memo(({ className, route, query, title, backButto
                 }
                 {
                     navMenu ?
-                        <NavMenu renderLabel={renderNavMenuLabel} />
+                        <React.Fragment>
+                            <OfflineIndicator className={classnames(styles['button-container'], styles['offline-button-container'])} iconClassName={styles['icon']} />
+                            <NavMenu renderLabel={renderNavMenuLabel} hidden={hidden} />
+                        </React.Fragment>
                         :
                         null
                 }
@@ -97,9 +98,9 @@ HorizontalNavBar.propTypes = {
     searchBar: PropTypes.bool,
     fullscreenButton: PropTypes.bool,
     navMenu: PropTypes.bool,
+    hidden: PropTypes.bool,
     originPath: PropTypes.string,
     onBackButtonClick: PropTypes.func,
-    onOpenParty: PropTypes.func,
     hdrInfo: PropTypes.shape({
         gamma: PropTypes.string,
     }),

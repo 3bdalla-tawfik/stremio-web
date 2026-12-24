@@ -1,11 +1,17 @@
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
+import themes, { getActiveSeasonalTheme, listThemes } from 'stremio/themes';
+import useNow from 'stremio/common/useNow';
 import { useCore } from 'stremio/core';
 import { interfaceLanguages, useLanguageSorting } from 'stremio/common';
 import { INTERFACE_SCALES } from 'stremio/common/CONSTANTS';
 import { normalizeInterfaceScale } from 'stremio/common/interfaceScale';
 
+const AUTOMATIC_THEME = 'default';
+
 const useInterfaceOptions = (profile: Profile) => {
     const core = useCore();
+    const { t } = useTranslation();
 
     const interfaceLanguageOptions = useMemo(() =>
         interfaceLanguages.map(({ name, codes }) => ({
@@ -34,6 +40,52 @@ const useInterfaceOptions = (profile: Profile) => {
             });
         }
     }), [profile.settings, sortedOptions]);
+
+    const now = useNow(true, 60000);
+    const { interfaceThemes, showInterfaceThemes } = useMemo(() => {
+        const date = new Date(now);
+        const activeSeasonal = getActiveSeasonalTheme(date);
+        const { interfaceTheme } = profile.settings;
+        const selectedId = profile.hasPremium || interfaceTheme === themes.default ? interfaceTheme : null;
+        const available = listThemes(selectedId ?? themes.default, date);
+        const options = available
+            .filter(({ manifest }) => profile.hasPremium || manifest.id === themes.default)
+            .map(({ manifest, seasonal }) => ({
+                label: manifest.name,
+                value: manifest.id,
+                badgeIcon: seasonal ? 'calendar' : undefined,
+            }));
+
+        if (activeSeasonal) {
+            options.unshift({
+                label: `${t('THEME_DEFAULT')} (${activeSeasonal.manifest.name})`,
+                value: AUTOMATIC_THEME,
+                badgeIcon: 'calendar',
+            });
+        }
+
+        const onSelect = (value: string) => {
+            core.transport.dispatch({
+                action: 'Ctx',
+                args: {
+                    action: 'UpdateSettings',
+                    args: {
+                        ...profile.settings,
+                        interfaceTheme: value === AUTOMATIC_THEME ? null : value
+                    }
+                }
+            });
+        };
+
+        return {
+            showInterfaceThemes: profile.hasPremium || Boolean(activeSeasonal),
+            interfaceThemes: {
+                options,
+                value: selectedId ?? (activeSeasonal ? AUTOMATIC_THEME : themes.default),
+                onSelect,
+            },
+        };
+    }, [profile.settings, profile.hasPremium, now, core.transport, t]);
 
     const interfaceSize = useMemo(() => ({
         value: normalizeInterfaceScale(profile.settings.interfaceScale),
@@ -86,6 +138,8 @@ const useInterfaceOptions = (profile: Profile) => {
 
     return {
         interfaceLanguageSelect,
+        interfaceThemes,
+        showInterfaceThemes,
         interfaceSize,
         hideSpoilersToggle,
         gamepadSupportToggle,

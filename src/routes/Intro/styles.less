@@ -1,7 +1,7 @@
 // Copyright (C) 2017-2023 Smart code 203358507
 
-@import (reference) '~@stremio/stremio-colors/less/stremio-colors.less';
 @import (reference) '~stremio/common/screen-sizes.less';
+@import (reference) '~stremio/common/seasonal.less';
 
 .intro-container {
     position: relative;
@@ -24,7 +24,7 @@
         left: -1rem;
         right: -1rem;
         background: url('/assets/images/background_1.svg'), url('/assets/images/background_2.svg');
-        background-color: var(--primary-background-color);
+        background-color: var(--background-color-primary);
         background-position: bottom left, top right;
         background-size: 53%, 54%;
         background-repeat: no-repeat;
@@ -47,6 +47,10 @@
                 height: 5rem;
                 opacity: 0.9;
             }
+        }
+
+        .title-container, .slogan-container {
+            color: var(--foreground-color-primary);
         }
 
         .title-container {
@@ -93,6 +97,7 @@
                 height: 2rem;
                 width: 2rem;
                 margin-right: 1rem;
+                color: var(--foreground-color-primary);
             }
 
             .label {
@@ -101,19 +106,20 @@
                 flex-basis: auto;
                 font-size: 1.1rem;
                 font-weight: 700;
+                color: var(--foreground-color-primary);
                 text-align: center;
             }
         }
 
         .submit-button, .guest-login-button, .signup-form-button, .login-form-button {
             margin-top: 1rem;
-            outline: var(--focus-outline-size) solid var(--primary-foreground-color);
+            outline: var(--focus-outline-size) solid var(--foreground-color-primary);
 
             &:hover {
-                background-color: var(--primary-foreground-color);
+                background-color: var(--foreground-color-primary);
 
                 .label {
-                    color: var(--secondary-foreground-color);
+                    color: var(--background-color-primary);
                 }
             }
         }
@@ -131,10 +137,11 @@
                 padding: 1rem;
                 border-radius: var(--border-radius);
                 outline-offset: calc(-1 * var(--focus-outline-size));
-                background: var(--overlay-color);
+                color: var(--foreground-color-primary);
+                background: var(--surface-background-color);
 
                 &:hover, &:focus {
-                    outline: var(--focus-outline-size) solid var(--overlay-color);
+                    outline: var(--focus-outline-size) solid var(--surface-background-color);
                 }
             }
 
@@ -150,7 +157,7 @@
                     flex-shrink: 1;
                     flex-basis: auto;
                     padding: 0.5rem 1rem;
-                    color: var(--primary-foreground-color);
+                    color: var(--foreground-color-primary);
 
                     &:hover {
                         text-decoration: underline;
@@ -162,7 +169,7 @@
                 margin: 1rem 0;
                 padding: 0 1rem;
                 text-align: center;
-                color: var(--tertiary-accent-color);
+                color: var(--notice-color);
             }
         }
 
@@ -185,26 +192,26 @@
             }
 
             .apple-button {
-                background: var(--primary-foreground-color);
+                background: var(--foreground-color-primary);
 
                 .icon {
-                    color: var(--primary-background-color);
+                    color: var(--background-color-primary);
                 }
 
                 .label {
-                    color: var(--primary-background-color);
+                    color: var(--background-color-primary);
                 }
                 
                 &:hover, &:focus {
-                    outline: var(--focus-outline-size) solid var(--primary-foreground-color);
+                    outline: var(--focus-outline-size) solid var(--foreground-color-primary);
                     background-color: transparent;
 
                     .icon {
-                        color: var(--primary-foreground-color);
+                        color: var(--foreground-color-primary);
                     }
 
                     .label {
-                        color: var(--primary-foreground-color);
+                        color: var(--foreground-color-primary);
                     }
                 }
             }
@@ -216,7 +223,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background-color: @color-background-dark5-40;
+    background-color: var(--modal-backdrop-color);
 
     .loader-container {
         flex: none;
@@ -243,13 +250,13 @@
             flex: none;
             width: 5rem;
             height: 5rem;
-            color: var(--primary-foreground-color);
+            color: var(--foreground-color-primary);
             animation: 1s linear infinite alternate flash;
         }
 
         .label {
             font-size: 1.5rem;
-            color: var(--primary-foreground-color);
+            color: var(--foreground-color-primary);
             animation: 1s linear infinite alternate flash;
         }
 
@@ -265,12 +272,12 @@
             margin-top: 2rem;
             font-size: 1.1rem;
             font-weight: 700;
-            color: var(--primary-foreground-color);
-            outline: var(--focus-outline-size) solid var(--primary-foreground-color);
+            color: var(--foreground-color-primary);
+            background: var(--surface-background-color);
 
             &:hover {
-                color: var(--secondary-foreground-color);
-                background-color: var(--primary-foreground-color);
+                outline: var(--focus-outline-size) solid var(--foreground-color-primary);
+                background-color: transparent;
             }
         }
     }
@@ -328,6 +335,46 @@
             .options-container {
                 margin-bottom: 4rem;
             }
+        }
+    }
+}
+
+:global(html[data-seasonal]) .intro-container {
+    .seasonal-lights();
+
+    &::before, &::after {
+        position: fixed;
+        top: var(--safe-area-inset-top);
+        z-index: -1;
+        width: min(33%, 34rem);
+        height: var(--horizontal-nav-bar-size);
+        mask-image: none;
+    }
+
+    &::before {
+        left: 0;
+    }
+
+    &::after {
+        right: 0;
+    }
+
+    .background-container {
+        inset: 0;
+        background: var(--theme-scene) right bottom / min(46%, 50rem) auto no-repeat;
+        filter: none;
+
+        @media only screen and (max-width: @xsmall) {
+            display: none;
+        }
+    }
+
+    .logo-container {
+        display: flex;
+        background: var(--stremio-symbol) left center / auto 100% no-repeat;
+
+        .logo {
+            clip-path: inset(0 0 0 30%);
         }
     }
 }

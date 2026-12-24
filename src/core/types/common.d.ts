@@ -82,6 +82,7 @@ type Catalog<T, D = any> = {
     label?: string,
     name?: string,
     type?: string,
+    title: string | null,
     content: T,
     installed?: boolean,
     deepLinks?: D,
@@ -92,6 +93,8 @@ type AudioTrack = {
     label: string,
     lang: string,
     origin: string,
+    codec?: string | null,
+    channels?: number | null,
 };
 
 type Rating = 'liked' | 'loved' | null;

@@ -1,13 +1,9 @@
 // Copyright (C) 2017-2024 Smart code 203358507
 
-@import (reference) '~@stremio/stremio-colors/less/stremio-colors.less';
 @import (reference) '~stremio/common/screen-sizes.less';
 @import (reference) '~stremio/components/MetaRow/styles.less';
+@import (reference) '~stremio/components/MainNavBars/MainNavBars.less';
 @import (reference) './Spotlight/variables.less';
-
-:import('~stremio/components/MetaRow/styles.less') {
-    meta-item: meta-item;
-}
 
 :import('~stremio/components/MetaRow/MetaRowPlaceholder/styles.less') {
     meta-item-placeholder: meta-item;
@@ -36,7 +32,7 @@
                 bottom: 0;
                 left: 0;
                 z-index: 0;
-                background: linear-gradient(41deg, var(--primary-background-color) 0%, var(--secondary-background-color) 100%);
+                background: linear-gradient(41deg, var(--background-color-primary) 0%, var(--background-color-secondary) 100%);
                 clip-path: inset(0 0 calc(100% - var(--horizontal-nav-bar-size) - var(--safe-area-inset-top)) 0);
                 opacity: 0;
                 pointer-events: none;
@@ -73,6 +69,7 @@
             height: 100%;
             width: 100%;
             padding: 0 1rem;
+            padding-bottom: var(--floating-nav-clearance, 0rem);
             overflow-y: auto;
 
             .board-row {
@@ -93,7 +90,7 @@
 .board-container {
     .board-content-container {
         .board-content {
-            .visible-items(~".board-row-poster, .board-row-square, .continue-watching-row", ~".board-row-landscape");
+            .visible-items(~".board-row-poster, .board-row-square, .continue-watching-row", ~".board-row-landscape", ~".meta-item-placeholder");
         }
     }
 }
@@ -107,14 +104,6 @@
             .board-content {
                 .board-row {
                     margin-bottom: 1.5rem;
-                }
-
-                .board-row-poster, .board-row-square, .continue-watching-row, .board-row-landscape {
-                    .meta-item {
-                        &:not(:empty) {
-                            display: block;
-                        }
-                    }
                 }
 
                 .board-row-poster, .board-row-square, .continue-watching-row {
@@ -164,6 +153,22 @@
     .board-container {
         .board-warning-container {
             left: calc(var(--safe-area-inset-left) + var(--vertical-nav-bar-size) + 0.5rem);
+        }
+    }
+}
+
+:global(html[data-nav-style="minimalistic"]) {
+    .board-container {
+        --vertical-nav-bar-size: 0rem;
+
+        .board-content-container.with-spotlight {
+            &::after {
+                clip-path: inset(0 0 calc(100% - @floating-nav-clearance - var(--safe-area-inset-top)) 0);
+            }
+
+            .nav-content-container {
+                padding-top: 0;
+            }
         }
     }
 }

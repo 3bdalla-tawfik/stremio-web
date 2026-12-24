@@ -43,7 +43,8 @@
     .settings-container {
         .settings-content {
             .pane {
-                padding: 0.25rem 1.25rem 2rem;
+                padding: 0.25rem 1.25rem max(2rem, var(--floating-nav-clearance, 0rem));
+                scroll-padding-bottom: var(--floating-nav-clearance, 0rem);
 
                 .page-container {
                     max-width: none;
@@ -51,4 +52,8 @@
             }
         }
     }
+}
+
+:global(html[data-seasonal]) .settings-content {
+    background: var(--theme-scene) right bottom / clamp(0rem, 100% - 71rem, 34rem) auto no-repeat;
 }

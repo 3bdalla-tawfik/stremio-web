@@ -24,9 +24,13 @@ const useVideo = () => {
         playbackSpeed: null,
         videoScale: null,
         videoParams: null,
+        playbackInfo: null,
+        lastError: null,
         hdrInfo: null,
         audioTracks: [],
         selectedAudioTrackId: null,
+        pendingAudioTrackId: null,
+        audioDelay: null,
         subtitlesTracks: [],
         selectedSubtitlesTrackId: null,
         subtitlesOffset: null,
@@ -44,8 +48,11 @@ const useVideo = () => {
         extraSubtitlesBackgroundColor: null,
         extraSubtitlesOutlineColor: null,
         extraSubtitlesBold: null,
+        extraSubtitlesPreview: [],
         assSubtitlesStylingActive: false,
         fullscreen: null,
+        pictureInPicturePossible: null,
+        pictureInPictureActive: null,
     });
 
     const dispatch = React.useCallback((action, options) => {
@@ -74,6 +81,7 @@ const useVideo = () => {
             type: 'command',
             commandName: 'unload',
         });
+        setState((state) => ({ ...state, lastError: null }));
     }, [dispatch]);
 
     const addExtraSubtitlesTracks = React.useCallback((tracks) => {
@@ -125,6 +133,10 @@ const useVideo = () => {
         setProp('selectedAudioTrackId', id);
     }, [setProp]);
 
+    const setAudioDelay = React.useCallback((delay) => {
+        setProp('audioDelay', delay);
+    }, [setProp]);
+
     const setSubtitlesTrack = React.useCallback((id) => {
         setProp('selectedSubtitlesTrackId', id);
         setProp('selectedExtraSubtitlesTrackId', null);
@@ -169,6 +181,10 @@ const useVideo = () => {
         setProp('fullscreen', state);
     }, [setProp]);
 
+    const setPictureInPicture = React.useCallback((state) => {
+        setProp('pictureInPictureActive', state);
+    }, [setProp]);
+
     const setSubtitlesTextColor = React.useCallback((color) => {
         setProp('subtitlesTextColor', color);
         setProp('extraSubtitlesTextColor', color);
@@ -190,6 +206,10 @@ const useVideo = () => {
     }, [setProp]);
 
     const onError = (error) => {
+        setState((state) => ({
+            ...state,
+            lastError: { ...error, playbackInfo: state.playbackInfo }
+        }));
         events.emit('error', error);
     };
 
@@ -265,6 +285,7 @@ const useVideo = () => {
         setTime,
         setPlaybackSpeed,
         setAudioTrack,
+        setAudioDelay,
         setSubtitlesTrack,
         setSubtitlesDelay,
         setSubtitlesSize,
@@ -278,6 +299,7 @@ const useVideo = () => {
         setVideoScale,
         setMediaTitle,
         setFullscreen,
+        setPictureInPicture,
     };
 };
 

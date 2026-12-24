@@ -21,7 +21,6 @@ import MetaItem from './MetaItem';
 import MetaPreview from './MetaPreview';
 import MetaRow from './MetaRow';
 import ModalDialog from './ModalDialog';
-import Multiselect from './Multiselect';
 import MultiselectMenu from './MultiselectMenu';
 import { HorizontalNavBar, VerticalNavBar } from './NavBar';
 import NumberInput from './NumberInput';
@@ -31,15 +30,23 @@ import RadioButton from './RadioButton';
 import SearchBar from './SearchBar';
 import SegmentedControl from './SegmentedControl';
 import SharePrompt from './SharePrompt';
+import SidePanel from './SidePanel';
 import Slider from './Slider';
+import SortableList from './SortableList';
 import ShortcutsGroup from './ShortcutsGroup';
 import TextInput from './TextInput';
 import Toggle from './Toggle';
 import Transition from './Transition';
 import UpdateBanner from './UpdateBanner';
+import PinCode from './PinCode';
+import PinCodeModal from './PinCodeModal';
+import Avatar from './Avatar';
+import { SortableArea, SortableItem } from './SortableArea';
 import ActionsGroup from './ActionsGroup';
+import SupporterBadge from './SupporterBadge';
 
 export {
+    Avatar,
     AddonDetailsModal,
     ActionMenu,
     BottomSheet,
@@ -61,7 +68,6 @@ export {
     MetaPreview,
     MetaRow,
     ModalDialog,
-    Multiselect,
     MultiselectMenu,
     HorizontalNavBar,
     VerticalNavBar,
@@ -72,11 +78,18 @@ export {
     SearchBar,
     SegmentedControl,
     SharePrompt,
+    SidePanel,
     Slider,
+    SortableList,
+    SortableArea,
+    SortableItem,
     ShortcutsGroup,
     TextInput,
     Toggle,
     Transition,
     UpdateBanner,
-    ActionsGroup
+    PinCode,
+    PinCodeModal,
+    ActionsGroup,
+    SupporterBadge,
 };

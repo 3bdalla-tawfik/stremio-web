@@ -1,7 +1,7 @@
 // Copyright (C) 2017-2024 Smart code 203358507
 
-@import (reference) '~@stremio/stremio-colors/less/stremio-colors.less';
 @import (reference) '~stremio/common/screen-sizes.less';
+@import (reference) '~stremio/common/seasonal.less';
 
 .horizontal-nav-bar-container {
     display: flex;
@@ -23,6 +23,7 @@
         height: var(--horizontal-nav-bar-size);
 
         .logo {
+            content: var(--stremio-symbol, normal);
             flex: none;
             width: 2.5rem;
             height: 2.5rem;
@@ -45,7 +46,7 @@
         letter-spacing: 0.01rem;
         white-space: nowrap;
         text-overflow: ellipsis;
-        color: @color-secondaryvariant2-light1-90;
+        color: var(--foreground-color-primary);
     }
 
     .search-bar {
@@ -59,6 +60,45 @@
         align-items: center;
         gap: 0.5rem;
         overflow: visible;
+
+        .menu {
+            &-toggle {
+                display: flex;
+                align-items: center;
+                padding: 0.75rem;
+                gap: 1rem;
+                border-radius: 0.75rem;
+                transition: all 0.3s ease-in-out;
+
+                .avatar {
+                    width: 2rem;
+                    height: 2rem;
+                    border-radius: 1rem;
+                    border: 2px solid var(--accent-background-color);
+                }
+
+                &:hover, &:global(.active) {
+                    background: var(--surface-background-color);
+
+                    .icon {
+                        opacity: 1;
+                    }
+                }
+
+                .icon {
+                    width: 1rem;
+                    height: 1rem;
+                    color: var(--foreground-color-primary);
+                    opacity: 0.6;
+                    transition: all .3s ease-in-out;
+
+                    &.open {
+                        transform: rotate(-180deg);
+                        opacity: 1;
+                    }
+                }
+            }
+        }
     }
 
     .party-button {
@@ -86,7 +126,7 @@
             flex: none;
             width: 3rem;
             height: 1.5rem;
-            color: var(--primary-foreground-color);
+            color: var(--foreground-color-primary);
             opacity: 0.6;
         }
     }
@@ -105,15 +145,16 @@
             flex: none;
             width: 2rem;
             height: 2rem;
+            color: var(--foreground-color-primary);
             opacity: 0.6;
         }
 
         .active() {
-            background-color: var(--overlay-color);
+            background-color: var(--surface-background-color);
             opacity: 1;
 
             .icon {
-                color: var(--primary-foreground-color);
+                color: var(--foreground-color-primary);
                 opacity: 0.8;
             }
         }
@@ -128,6 +169,37 @@
             }
         }
     }
+
+    .button-container.offline-button-container {
+        &, .icon {
+            opacity: 1;
+        }
+    }
+}
+
+@media @desktop {
+    .horizontal-nav-bar-container .search-bar + .buttons-container:has(.offline-button-container) {
+        margin-left: -4rem;
+    }
+}
+
+@media @desktop {
+    :global(html[data-seasonal]) .horizontal-nav-bar-container:not(:has(.title)) {
+        .seasonal-lights();
+
+        &::before, &::after {
+            flex: 1 1 0;
+            align-self: stretch;
+        }
+
+        .logo-container, .back-button-container {
+            order: -1;
+        }
+
+        .buttons-container {
+            order: 1;
+        }
+    }
 }
 
 @media only screen and (max-width: @minimum) {
@@ -139,11 +211,30 @@
             width: var(--horizontal-nav-bar-size);
         }
 
+        .buttons-container {
+            .menu-toggle {
+                margin: 0 1rem;
+                border-radius: 4rem;
+            }
+        }
+
         .button-container {
             margin: 0 1rem;
 
-            &:not(.back-button-container):not(.menu-button-container) {
+            &:not(.back-button-container):not(.menu-button-container):not(.offline-button-container) {
                 display: none;
+            }
+        }
+
+        .offline-button-container {
+            width: 2.75rem;
+            height: 2.75rem;
+            margin: 0 -1.5rem 0 0;
+            border-radius: 50%;
+
+            .icon {
+                width: 1.5rem;
+                height: 1.5rem;
             }
         }
     }

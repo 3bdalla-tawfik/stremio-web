@@ -1,0 +1,104 @@
+// Copyright (C) 2017-2026 Smart code 203358507
+
+@import (reference) '~stremio/common/screen-sizes.less';
+@import (reference) '~stremio/common/content-variables.less';
+
+.placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1.75rem;
+    min-height: 100%;
+    padding: 2rem;
+    padding-right: var(--vertical-nav-bar-size);
+    text-align: center;
+    overflow-y: auto;
+
+    .image {
+        flex: none;
+        width: 12rem;
+        height: 12rem;
+        object-fit: contain;
+    }
+
+    .text {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.75rem;
+    }
+
+    .title {
+        font-size: 1.75rem;
+        font-weight: 500;
+        color: var(--foreground-color-primary);
+        opacity: 0.5;
+    }
+
+    .body {
+        max-width: 30rem;
+        font-size: 1.1rem;
+        line-height: 1.5;
+        color: @text-secondary;
+    }
+
+    .button {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        height: 3.5rem;
+        padding: 0 2.25rem;
+        border-radius: 3.5rem;
+        background-color: var(--surface-background-color);
+        font-size: 1.1rem;
+        font-weight: 600;
+        color: var(--foreground-color-primary);
+        transition: background-color 0.15s @ease;
+
+        &:hover {
+            background-color: @overlay-hover;
+        }
+
+        &.primary {
+            background-color: var(--action-background-color);
+            color: var(--action-foreground-color);
+
+            &:hover {
+                background-color: color-mix(in srgb, var(--action-background-color) 90%, #ffffff);
+            }
+        }
+    }
+}
+
+@media only screen and (max-width: @minimum) {
+    .placeholder {
+        gap: 1.25rem;
+        padding: 1.5rem;
+
+        .title {
+            font-size: 1.5rem;
+        }
+
+        .body {
+            font-size: 1rem;
+        }
+    }
+}
+
+@media @phone-landscape {
+    .placeholder {
+        justify-content: flex-start;
+        gap: 1rem;
+        padding: 0.5rem 2rem;
+
+        .image {
+            width: 7rem;
+            height: 7rem;
+        }
+
+        .title {
+            font-size: 1.4rem;
+        }
+    }
+}
