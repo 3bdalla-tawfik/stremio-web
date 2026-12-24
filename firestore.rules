@@ -111,7 +111,7 @@ service cloud.firestore {
 
         function validHostPlayback(code, room, playback) {
             let lastSeen = get(memberPath(code, room.host)).data.lastSeen;
-            return playback.kind in ['play', 'pause', 'seek', 'buffer', 'hold']
+            return playback.kind in ['play', 'pause', 'seek', 'buffer', 'hold', 'talk']
                 && (freshPlayback(playback) || (playback.kind == 'hold'
                     && lastSeen is timestamp && request.time >= lastSeen + duration.value(35, 's')
                     && playback.target.at == lastSeen.toMillis() + 35000

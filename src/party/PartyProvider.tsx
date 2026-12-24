@@ -4,7 +4,9 @@ import Icon from '@stremio/stremio-icons/react';
 import { generatePath, matchPath, matchRoutes, useLocation, useNavigate } from 'react-router';
 import { LEGACY_META_DETAILS_PATH, META_DETAILS_PATH, PLAYER_PATH } from '../router/getBackFallback';
 import { getRoomClient, logPartyFailure, PARTY_UNAVAILABLE } from './firebaseRoom';
-import { getPartyName, getRecentParties, markPartyUnavailable, rememberParty, savePartyName } from './localPartySettings';
+import {
+    getPartyName, getRecentParties, getVoiceSettings, markPartyUnavailable, rememberParty, savePartyName, saveVoiceSettings,
+} from './localPartySettings';
 import {
     MEMBER, NO_PERMISSIONS, PARTY, PARTY_CONFIGURATION_REQUIRED, PERMISSION, REACTION, STATUS,
     canControl, getPartyMedia, memberOnline, normalizeCode, sameMedia, validCode, validReaction,
@@ -13,6 +15,9 @@ import {
 import { MemberAvatar, PhotoControls, PhotoViewer } from './MemberPhoto';
 import { PhotoError, preparePhoto } from './photo';
 import ReactionBursts, { type Burst } from './ReactionBursts';
+import type { VoiceSettings } from './voice/model';
+import VoiceControls from './voice/VoiceControls';
+import useDiscordConnection from './voice/useDiscordConnection';
 import styles from './styles.less';
 
 type Session = { code: string; uid: string; host: boolean };
@@ -26,6 +31,7 @@ type PartyState = {
     members: Record<string, Member>;
     connected: boolean;
     permissions: Permissions;
+    voice: VoiceSettings;
     now: () => number;
     open: (start?: Start) => void;
     reportMovie: (key: string, media: Media) => void;
@@ -74,6 +80,8 @@ export function PartyProvider({ children }: React.PropsWithChildren) {
     const [photos, setPhotos] = useState<Record<string, string>>({});
     const [viewedPhoto, setViewedPhoto] = useState<string | null>(null);
     const [bursts, setBursts] = useState<Burst[]>([]);
+    const [voice, setVoice] = useState(getVoiceSettings);
+    const discord = useDiscordConnection(session !== null);
     const seenReactions = useRef<Record<string, number>>({});
     const lastReaction = useRef(0);
     const followed = useRef<{ code: string; revision: number } | null>(null);
@@ -183,6 +191,12 @@ export function PartyProvider({ children }: React.PropsWithChildren) {
         // Without photos the party still works, so a failure only leaves the initials in place.
         return getRoomClient().watchPhotos(session.code, setPhotos, (failure) => logPartyFailure('photo subscription', failure));
     }, [session]);
+
+    const changeVoice = (changes: Partial<VoiceSettings>) => {
+        const next = { ...voice, ...changes };
+        setVoice(next);
+        saveVoiceSettings(next);
+    };
 
     const createdAt = room?.createdAt;
     useEffect(() => {
@@ -357,7 +371,7 @@ export function PartyProvider({ children }: React.PropsWithChildren) {
 
     return (
         <PartyContext.Provider value={{
-            code: session?.code ?? null, uid: session?.uid ?? null, room, isHost, members, connected, permissions, now: serverNow, open, reportMovie, publish, react, setStatus,
+            code: session?.code ?? null, uid: session?.uid ?? null, room, isHost, members, connected, permissions, voice, now: serverNow, open, reportMovie, publish, react, setStatus,
         }}>
             {children}
             <ReactionBursts bursts={bursts} onDone={removeBurst} />
@@ -432,6 +446,7 @@ export function PartyProvider({ children }: React.PropsWithChildren) {
                                 </select>
                             </label>
                         )}
+                        <VoiceControls settings={voice} state={discord.state} isHost={isHost} onConnect={() => void discord.connect()} onChange={changeVoice} />
                         <ul className={styles.members} aria-label={t('WATCH_PARTY_MEMBERS', { defaultValue: 'Party members' })}>
                             {players.map(([uid, member], index) => {
                                 const role = uid === room.host ? t('WATCH_PARTY_HOST', { defaultValue: 'Host' }) :

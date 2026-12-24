@@ -18,4 +18,8 @@
 - `snow/scene.ts` — `createSnowScene` runs the canvas: pointer gestures (`grab`, `drag`, `release`), hit testing that leaves the seek bar usable, throttled sends (`SEND`), easing of other people's held balls and snow, `checkShots` for this device's tosses, and `tagsFor` for the names on balls others move.
 - `snow/draw.ts` — `drawScene` paints flakes, snow, balls, snowmen, and splats in world units.
 - `snow/SnowLayer.tsx` — connects one scene to the player and the party. Outside a party the scene stays local.
+- `voice/model.ts` — `VOICE` holds timings and choices; `followConversation` decides when talk pauses or resumes the party; `parseVoiceSettings` and `parseVoiceStatus` validate stored and launcher data.
+- `voice/useDiscordConnection.ts` — follows the launcher's Discord connection for the dialog and stops where there is no launcher.
+- `voice/useVoiceControl.ts` — polls the launcher during a party, lowers the volume, and publishes talk pauses on the host's PC.
+- `voice/useVoiceVolume.ts` — fades the player volume. Setting the volume unmutes the player, so it waits while muted.
 - `usePartyPlayback.ts` — `usePartyPlayback` applies scheduled commands, corrects drift, and handles host and guest buffering.

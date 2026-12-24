@@ -17,6 +17,14 @@ internal static class DesktopSettings
     internal const string StreamingServerParameter = "streamingServerUrl";
     internal const string StreamingSettingsPath = "/settings";
     internal const string StreamingBaseUrlKey = "baseUrl";
+    // Must match VOICE in src/party/voice/model.ts.
+    internal const string VoicePath = "/stremio-party/voice";
+    internal const string VoiceStateKey = "state";
+    internal const string VoiceOthersKey = "others";
+    internal const string VoiceSelfKey = "self";
+    // Public identifiers of the Discord app. The redirect must also be registered there.
+    internal const string DiscordClientId = "1585783839714967787";
+    internal const string DiscordRedirect = "http://127.0.0.1";
 
     internal static readonly Dictionary<string, string> ContentTypes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {

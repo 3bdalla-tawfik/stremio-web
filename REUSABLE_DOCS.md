@@ -20,13 +20,26 @@
 
 `noise` — `src/party/snow/model.ts` — integer hash that gives every client the same pseudo-random value from 0 to 1 — `noise(seed, step)`
 
+`trackVoice`, `speakingFor`, `followConversation` — `src/party/voice/model.ts` — turn who-is-talking samples into talk duration and pause/resume decisions — `followConversation(conversation, playback, settings, now)`
+
+`readVoiceStatus`, `connectDiscord` — `src/party/voice/voiceStatus.ts` — Discord connection and who is talking, from the Windows launcher, or null when unavailable — `await readVoiceStatus()`
+
+`getVoiceSettings`, `saveVoiceSettings` — `src/party/localPartySettings.ts` — device-local Discord voice settings — `saveVoiceSettings(settings)`
+
 ## Services
+
+`DiscordVoice` — `desktop/DiscordVoice.cs` — connect to the Discord desktop app and report who is talking — `new DiscordVoice().Read()`, `.Connect()`
 
 `getRoomClient` — `src/party/firebaseRoom.ts` — initialize the party Firebase client and manage Firestore rooms, presence, member grants, and playback commands — `getRoomClient()`
 
 `StaticAppServer` — `desktop/StaticAppServer.cs` — serve the bundled interface on loopback while the Windows shell runs — `StaticAppServer(appDirectory, address).Start()`
 
 ## Components and hooks
+
+`VoiceControls` — `src/party/voice/VoiceControls.tsx` — Discord voice settings for the party dialog — `<VoiceControls settings state isHost onConnect onChange />`
+
+`useDiscordConnection` — `src/party/voice/useDiscordConnection.ts` — follow and start the launcher's Discord connection — `useDiscordConnection(active)`
+`useVoiceVolume` — `src/party/voice/useVoiceVolume.ts` — fade the player to a fraction of the chosen volume without moving the slider — `useVoiceVolume(video, target)`
 
 `PartyButton` — `src/party/PartyButton.tsx` — Watch Party button for navigation bars — `<PartyButton onOpen? />`
 

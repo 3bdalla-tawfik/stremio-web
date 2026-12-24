@@ -40,10 +40,8 @@ internal sealed class StreamingEngineProxy : IDisposable
     {
         var incoming = context.Request;
         var response = context.Response;
-        var origin = incoming.Headers[OriginHeader];
-        var fetchSite = incoming.Headers[FetchSiteHeader];
         // Keep the local streaming API available only to the app and native player.
-        if ((origin != null && origin != appOrigin) || (fetchSite != null && fetchSite != "same-origin" && fetchSite != "none"))
+        if (!IsFromApp(incoming))
         {
             response.StatusCode = (int)HttpStatusCode.Forbidden;
             return;
@@ -120,6 +118,14 @@ internal sealed class StreamingEngineProxy : IDisposable
                 if (upstream.Method != HttpMethod.Head) await CopyBody(result.Content, response, kind, timing).ConfigureAwait(false);
             }
         }
+    }
+
+    // Rejects requests that another website makes from a browser on this PC.
+    internal bool IsFromApp(HttpListenerRequest request)
+    {
+        var origin = request.Headers[OriginHeader];
+        var fetchSite = request.Headers[FetchSiteHeader];
+        return (origin == null || origin == appOrigin) && (fetchSite == null || fetchSite == "same-origin" || fetchSite == "none");
     }
 
     private static bool IsNativePlayerMediaRequest(HttpListenerRequest request)

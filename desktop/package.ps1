@@ -38,7 +38,7 @@ New-Item -ItemType Directory -Path $package, $source, $dist -Force | Out-Null
 try {
     $launcher = Join-Path $package 'Stremio Party.exe'
     $launcherSources = @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.cs' -File | Select-Object -ExpandProperty FullName)
-    & $compiler /nologo /target:winexe /optimize+ /define:TRACE /reference:System.Windows.Forms.dll /reference:System.Net.Http.dll /reference:System.Web.Extensions.dll "/out:$launcher" @launcherSources
+    & $compiler /nologo /target:winexe /optimize+ /define:TRACE /reference:System.Windows.Forms.dll /reference:System.Net.Http.dll /reference:System.Web.Extensions.dll /reference:System.Security.dll "/out:$launcher" @launcherSources
     if ($LASTEXITCODE -ne 0) { throw 'Could not compile the Windows launcher.' }
 
     Copy-Item -LiteralPath $build -Destination (Join-Path $package 'app') -Recurse

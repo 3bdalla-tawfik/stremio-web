@@ -39,7 +39,7 @@ export const PERMISSION = { playPause: 'playPause', seek: 'seek' } as const;
 export type Permission = typeof PERMISSION[keyof typeof PERMISSION];
 export type Permissions = Record<Permission, boolean>;
 export const NO_PERMISSIONS: Permissions = { playPause: false, seek: false };
-export const COMMAND = { initial: 'initial', play: 'play', pause: 'pause', seek: 'seek', buffer: 'buffer', hold: 'hold' } as const;
+export const COMMAND = { initial: 'initial', play: 'play', pause: 'pause', seek: 'seek', buffer: 'buffer', hold: 'hold', talk: 'talk' } as const;
 
 export type Member = {
     status: typeof MEMBER[keyof typeof MEMBER];
@@ -59,6 +59,7 @@ export const STATUS = {
     waitingHost: ['WATCH_PARTY_WAITING_HOST', 'Waiting for the host…'],
     synced: ['WATCH_PARTY_SYNCED', 'In sync'],
     paused: ['WATCH_PARTY_PAUSED', 'Paused'],
+    talking: ['WATCH_PARTY_TALKING', 'Paused: people are talking'],
 } as const;
 export type PartyStatus = typeof STATUS[keyof typeof STATUS];
 
@@ -88,7 +89,7 @@ export type Room = {
     playback: Playback;
 };
 export type PlaybackIntent =
-    | { kind: 'play' | 'pause'; position: number }
+    | { kind: 'play' | 'pause' | 'talk'; position: number }
     | { kind: 'seek'; position: number }
     | { kind: 'buffer' | 'hold'; position: number };
 
@@ -185,7 +186,7 @@ export function nextPlayback(playback: Playback, intent: PlaybackIntent, now: nu
     const current = pointAt(playback, now);
     const previous = { ...current, at: now, position: positionAt(current, now) };
     const at = intent.kind === 'buffer' || intent.kind === 'hold' ? now : now + PARTY.commandLeadMs;
-    const position = intent.kind === 'pause' && current.playing ? positionAt(current, at) : intent.position;
+    const position = (intent.kind === 'pause' || intent.kind === 'talk') && current.playing ? positionAt(current, at) : intent.position;
     return {
         previous,
         target: { at, position: Math.round(Math.max(0, position)), playing: intent.kind === 'play' },

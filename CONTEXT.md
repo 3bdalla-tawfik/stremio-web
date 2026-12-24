@@ -22,6 +22,19 @@ Snow belongs to the seek bar: when a person's controls hide, all snow hides on t
 
 Each member can share one photo from the party dialog. It replaces their initial, and anyone in the party can click it to enlarge it. The device shrinks and re-encodes the picture as JPEG, which also removes metadata such as location, and stores it in `watchParties/{code}/photos/{uid}`. Only its owner can change or remove it. Leaving the party removes it, and kicked members' photos are hidden.
 
+## Discord voice
+
+Two settings in the party dialog react to people talking on Discord. Both are off by default, stored on the device, and work only inside a party.
+
+- **Lower my movie volume** is personal. The volume drops to a chosen percentage while others talk and fades back about a second after they stop. The person's own voice does not count. The volume slider keeps showing the volume they chose, and a muted player stays muted.
+- **Pause the movie for everyone** is for the host, whose PC alone does the detecting so guests do not send duplicates. It pauses after 3, 5, or 10 seconds of talk, counting the host's own voice and ignoring gaps of up to a second. It resumes after 3 seconds of silence unless the host turns that off. It pauses once per conversation: when anyone presses play or pause, detection waits until the conversation ends. It is published as its own `talk` playback command, so everyone sees why the movie stopped and a manual pause is never resumed automatically.
+
+Each person who uses a setting clicks **Connect Discord** once and approves it in Discord. Only the host has to connect for pausing. The Windows launcher then asks the Discord desktop app over its local pipe (RPC) who is talking in the current call. It receives no audio, and this never leaves the PC. The person's own voice is ignored while they are muted in Discord, nobody counts while they are deafened, and bots never count, so music, notifications, and ringtones have no effect. Browsers and Discord in a browser tab are not supported.
+
+The Discord app is not approved for public use, so Discord limits it to 50 invited people. Its owner adds each friend under App Testers in the Discord Developer Portal. Sign-in uses PKCE, so no client secret ships. The refresh token is encrypted for the Windows user in `%LOCALAPPDATA%\Stremio Party\discord.bin`, and the launcher reconnects with it during a party.
+
+Loudness detection was tried first and dropped: it could not see Discord's mute, Discord played the person's own microphone back in one of its audio sessions, and other sounds looked like talk.
+
 ## Reactions
 
 In the player, party members can send a reaction from the smiley button next to the volume control: one of eight presets or any single emoji they type. Everyone else sees that emoji fall across the screen for a few seconds, with a toast naming the sender. The sender sees their own burst immediately. Each reaction is stored as `reaction: { emoji, at }` on the sender's own member document, so the existing members listener delivers it and nothing accumulates. Firestore rules allow only the member to set it, require a server timestamp, cap it at 16 characters with no letters, spaces, or angle brackets, and limit each member to one reaction per second. Reactions older than five seconds (seen when joining or reconnecting) are not replayed.

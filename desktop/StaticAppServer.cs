@@ -1,16 +1,21 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
+using System.Text;
 using System.Threading.Tasks;
+using System.Web.Script.Serialization;
 
 internal sealed class StaticAppServer : IDisposable
 {
     private const string GetMethod = "GET";
     private const string HeadMethod = "HEAD";
+    private const string PostMethod = "POST";
     private readonly HttpListener listener = new HttpListener();
     private readonly string directory;
     private readonly StreamingEngineProxy engineProxy;
+    private readonly DiscordVoice discordVoice = new DiscordVoice();
 
     public StaticAppServer(string appDirectory, Uri address)
     {
@@ -67,6 +72,11 @@ internal sealed class StaticAppServer : IDisposable
                     response.StatusCode = (int)HttpStatusCode.Forbidden;
                     return;
                 }
+                if (request.Url.AbsolutePath == DesktopSettings.VoicePath)
+                {
+                    await WriteVoiceStatus(request, response).ConfigureAwait(false);
+                    return;
+                }
                 var filePath = FindAsset(request.Url.AbsolutePath);
                 if (filePath == null)
                 {
@@ -97,6 +107,33 @@ internal sealed class StaticAppServer : IDisposable
         }
     }
 
+    // GET reports who is talking. POST connects Discord first.
+    private async Task WriteVoiceStatus(HttpListenerRequest request, HttpListenerResponse response)
+    {
+        if (request.HttpMethod != GetMethod && request.HttpMethod != PostMethod)
+        {
+            response.StatusCode = (int)HttpStatusCode.MethodNotAllowed;
+            return;
+        }
+        if (!engineProxy.IsFromApp(request))
+        {
+            response.StatusCode = (int)HttpStatusCode.Forbidden;
+            return;
+        }
+        if (request.HttpMethod == PostMethod) discordVoice.Connect();
+        var status = discordVoice.Read();
+        var json = Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(new Dictionary<string, object>
+        {
+            { DesktopSettings.VoiceStateKey, status.State },
+            { DesktopSettings.VoiceOthersKey, status.Others },
+            { DesktopSettings.VoiceSelfKey, status.Self }
+        }));
+        response.ContentType = DesktopSettings.ContentTypes[".json"];
+        response.Headers["Cache-Control"] = "no-store";
+        response.ContentLength64 = json.Length;
+        await response.OutputStream.WriteAsync(json, 0, json.Length).ConfigureAwait(false);
+    }
+
     private string FindAsset(string path)
     {
         var relative = Uri.UnescapeDataString(path).TrimStart('/');
@@ -117,5 +154,6 @@ internal sealed class StaticAppServer : IDisposable
     {
         listener.Close();
         engineProxy.Dispose();
+        discordVoice.Dispose();
     }
 }

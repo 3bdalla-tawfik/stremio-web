@@ -1,5 +1,6 @@
 import { PARTY, validCode } from './model';
 import { logPartyFailure } from './firebaseRoom';
+import { VOICE, parseVoiceSettings, type VoiceSettings } from './voice/model';
 
 export type RecentParty = { code: string; createdAt: number; unavailable: boolean };
 
@@ -50,4 +51,17 @@ export function getPartyName() {
 
 export function savePartyName(name: string) {
     save(PARTY.nameStorage, name);
+}
+
+export function getVoiceSettings() {
+    try {
+        return parseVoiceSettings(JSON.parse(read(VOICE.storage) ?? 'null'));
+    } catch (failure) {
+        logPartyFailure('read voice settings', failure);
+        return parseVoiceSettings(null);
+    }
+}
+
+export function saveVoiceSettings(settings: VoiceSettings) {
+    save(VOICE.storage, JSON.stringify(settings));
 }

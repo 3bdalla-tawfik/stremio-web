@@ -74,6 +74,7 @@ export default function usePartyPlayback(video: Video, media: Media | null, focu
             hostWasOffline = false;
 
             const point = pointAt(playback, now);
+            const pausedStatus = playback.kind === COMMAND.talk ? STATUS.talking : STATUS.paused;
             const position = Math.min(duration, positionAt(point, now));
             const drift = position - time;
             const distance = Math.abs(drift);
@@ -89,7 +90,7 @@ export default function usePartyPlayback(video: Video, media: Media | null, focu
                     lastSeek = now;
                 }
                 if (action.paused === false) player.setPaused(false);
-                setStatus(action.status);
+                setStatus(action.status === STATUS.paused ? pausedStatus : action.status);
                 return;
             }
 
@@ -112,7 +113,7 @@ export default function usePartyPlayback(video: Video, media: Media | null, focu
                     setStatus(STATUS.hostBuffering);
                     if (canResume && distance <= PARTY.softDriftMs) current.publish({ kind: 'play', position });
                 } else {
-                    setStatus(canResume ? STATUS.paused : STATUS.buffering);
+                    setStatus(canResume ? pausedStatus : STATUS.buffering);
                 }
                 return;
             }
@@ -172,6 +173,12 @@ export default function usePartyPlayback(video: Video, media: Media | null, focu
         }
     }, [active, canPlayPause, latest]);
 
+    // Only the host can publish this. Returns whether the command was sent.
+    const pauseForTalk = useCallback(() => {
+        const { party: current, video: player } = latest.current;
+        return active && player.state.time !== null && current.publish({ kind: COMMAND.talk, position: player.state.time });
+    }, [active, latest]);
+
     const seek = useCallback((position: number) => {
         if (active) latest.current.party.publish({ kind: 'seek', position });
     }, [active, latest]);
@@ -184,5 +191,6 @@ export default function usePartyPlayback(video: Video, media: Media | null, focu
     }, [latest, media, party.open, video.state.time, video.state.loaded]);
 
     const paused = active && room ? !(room.playback.target.playing || room.playback.autoResume) : video.state.paused;
-    return { active, isHost, canPlayPause, canSeek, open, request, seek, paused };
+    const pausedForTalk = active && room !== null && room.playback.kind === COMMAND.talk;
+    return { active, isHost, canPlayPause, canSeek, open, request, seek, paused, pausedForTalk, pauseForTalk };
 }

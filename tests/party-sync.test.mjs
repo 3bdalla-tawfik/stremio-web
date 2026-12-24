@@ -6,6 +6,9 @@ import {
     BALL, MOTION, SNOW, ballPosition, claimSlot, depthAt, findHit, findSupport, isGone, isResting, knock, plough, readBall, readColumns, scoop, settle,
     stackAbove, toss, touching,
 } from '../src/party/snow/model.ts';
+import {
+    DEFAULT_VOICE, VOICE, VOICE_STATE, fadeVolume, followConversation, newTrack, parseVoiceSettings, parseVoiceStatus, speakingFor, trackVoice,
+} from '../src/party/voice/model.ts';
 
 const snowball =(changes = {}) => ({
     motion: MOTION.drop, x: 500, y: 20, radius: 20, targetX: 0, targetY: 0, on: null, by: 'a', at: 0, seed: 1, ...changes,
@@ -124,6 +127,73 @@ test('scheduled play and pause retain the same media position across delayed del
     assert.equal(pointAt(paused, pause - 1).playing, true);
     assert.equal(pointAt(paused, pause).playing, false);
     assert.equal(positionAt(pointAt(paused, pause + 800), pause + 800), 10000 + 5000 + PARTY.commandLeadMs);
+});
+
+// Replays voice as [from, to] spans against a room that obeys each action, unless a person takes over.
+const replayTalk = (spans, until, { settings = {}, people = {} } = {}) => {
+    const actions = [];
+    let playback = { playing: true, pausedForTalk: false };
+    let conversation = { track: newTrack(0), handled: false };
+    for (let now = VOICE.pollMs; now <= until; now += VOICE.pollMs) {
+        if (people[now]) playback = people[now];
+        const heard = spans.some(([from, to]) => now >= from && now <= to);
+        const next = followConversation({ ...conversation, track: trackVoice(conversation.track, heard, now) }, playback, { ...DEFAULT_VOICE, ...settings }, now);
+        conversation = next.conversation;
+        if (next.action === 'pause') {
+            conversation.handled = true;
+            playback = { playing: false, pausedForTalk: true };
+        } else if (next.action === 'resume') {
+            playback = { playing: true, pausedForTalk: false };
+        }
+        if (next.action) actions.push([next.action, now]);
+    }
+    return actions;
+};
+
+test('talk pauses the movie once it lasts long enough and resumes after silence', () => {
+    assert.deepEqual(replayTalk([[4000, 12000]], 20000), [['pause', 9000], ['resume', 15000]]);
+    // Gaps between words count as the same talk. Longer gaps start again.
+    assert.deepEqual(replayTalk([[4000, 6000], [6800, 12000]], 20000)[0], ['pause', 9000]);
+    assert.deepEqual(replayTalk([[4000, 7000], [8400, 11400]], 20000), []);
+    assert.deepEqual(replayTalk([[4000, 12000]], 20000, { settings: { resume: false } }), [['pause', 9000]]);
+});
+
+test('pressing play or pause overrides talk detection until the conversation ends', () => {
+    const playing = { playing: true, pausedForTalk: false };
+    const paused = { playing: false, pausedForTalk: false };
+    assert.deepEqual(replayTalk([[4000, 20000]], 26000, { people: { 10000: playing } }), [['pause', 9000]]);
+    assert.deepEqual(replayTalk([[4000, 20000]], 26000, { people: { 6000: paused } }), []);
+    assert.deepEqual(replayTalk([[4000, 20000]], 26000, { people: { 6000: paused, 7000: playing } }), []);
+    assert.deepEqual(replayTalk([[4000, 12000], [16000, 22000]], 22000, { people: { 10000: playing } }), [['pause', 9000], ['pause', 21000]]);
+});
+
+test('volume lowers for speech but not for a single short sound, and always fades back fully', () => {
+    let track = trackVoice(newTrack(0), true, 5000);
+    assert.ok(speakingFor(track, 5000) < VOICE.attackMs);
+    track = trackVoice(trackVoice(track, true, 5200), true, 5400);
+    assert.ok(speakingFor(track, 5400) >= VOICE.attackMs);
+    assert.equal(speakingFor(track, 5400 + VOICE.wordGapMs + 1), 0);
+    let factor = 1;
+    for (let step = 0; step < VOICE.fadeDownMs / VOICE.fadeTickMs; step++) factor = fadeVolume(factor, 0.3);
+    assert.equal(factor, 0.3);
+    for (let step = 0; step < VOICE.fadeUpMs / VOICE.fadeTickMs; step++) factor = fadeVolume(factor, 1);
+    assert.equal(factor, 1);
+});
+
+test('stored voice settings and launcher status are validated', () => {
+    assert.deepEqual(parseVoiceSettings(null), DEFAULT_VOICE);
+    assert.deepEqual(parseVoiceSettings({ volume: 999, pauseAfterSeconds: 'x', pause: true }), { ...DEFAULT_VOICE, pause: true });
+    const status = { state: VOICE_STATE.connected, others: true, self: false };
+    assert.deepEqual(parseVoiceStatus(status), status);
+    assert.equal(parseVoiceStatus({ ...status, others: 1 }), null);
+    assert.equal(parseVoiceStatus({ ...status, state: 'unknown' }), null);
+});
+
+test('a pause for talk keeps the shared position and does not restart by itself', () => {
+    const playing = nextPlayback(initialPlayback(2000, 1000), { kind: COMMAND.play, position: 2000 }, 1000);
+    const talk = nextPlayback(playing, { kind: COMMAND.talk, position: 0 }, 4000);
+    assert.deepEqual(talk.target, nextPlayback(playing, { kind: COMMAND.pause, position: 0 }, 4000).target);
+    assert.equal(talk.autoResume, false);
 });
 
 test('host buffering holds the room and a seek while playing prepares a shared restart', () => {
@@ -268,13 +338,16 @@ test('Firestore enforces invite membership, independent playback grants and room
         const playing = play();
         await updateDoc(room(guest), { playback: playing });
         await denied(updateDoc(room(guest), { playback: playing }));
-        const pause = () => nextPlayback(playing, { kind: COMMAND.pause, position: 0 }, Date.now());
+        await denied(updateDoc(room(guest), { playback: nextPlayback(playing, { kind: COMMAND.talk, position: 0 }, Date.now()) }));
+        const pause = () => nextPlayback(playing,{ kind: COMMAND.pause, position: 0 }, Date.now());
         await updateDoc(membership(owner, guest.uid), { permissions: { playPause: false, seek: true } });
         await denied(updateDoc(room(guest), { playback: pause() }));
         const forgedSeek = seek(playing);
         forgedSeek.autoResume = false;
         await denied(updateDoc(room(guest), { playback: forgedSeek }));
-        await updateDoc(room(guest), { playback: seek(playing) });
+        const sought = seek(playing);
+        await updateDoc(room(guest), { playback: sought });
+        await updateDoc(room(owner), { playback: nextPlayback(sought, { kind: COMMAND.talk, position: 24000 }, Date.now()) });
 
         await deleteDoc(membership(guest));
         await denied(getDocFromServer(room(guest)));

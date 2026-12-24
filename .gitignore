@@ -5,6 +5,7 @@
 /npm-debug.log
 /firebase-debug.log
 /database-debug.log
+/firestore-debug.log
 /.stremio-party.firebase.local.json
 .DS_Store
 .prettierignore
