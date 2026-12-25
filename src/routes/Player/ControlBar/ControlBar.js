@@ -10,6 +10,7 @@ const { useServices } = require('stremio/services');
 const SeekBar = require('./SeekBar');
 const VolumeSlider = require('./VolumeSlider');
 const { default: ReactionPicker } = require('stremio/party/ReactionPicker');
+const { default: TextPicker } = require('stremio/party/text/TextPicker');
 const styles = require('./styles');
 const screenSizes = require('stremio/common/screen-sizes.less');
 const { useMediaQuery, usePlatform } = require('stremio/common');
@@ -232,6 +233,11 @@ const ControlBar = React.forwardRef(({
                 {
                     reactions ?
                         <ReactionPicker className={styles['control-bar-button']} iconClassName={styles['icon']} />
+                        : null
+                }
+                {
+                    reactions ?
+                        <TextPicker className={styles['control-bar-button']} iconClassName={styles['icon']} />
                         : null
                 }
                 <div className={styles['spacing']} />

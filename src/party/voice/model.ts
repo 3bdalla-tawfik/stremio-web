@@ -41,7 +41,9 @@ export type VoiceSettings = {
     pauseAfterSeconds: number;
     resume: boolean;
 };
-export type VoiceStatus = { state: VoiceState; others: boolean; self: boolean };
+// Someone in the current call. The avatar is Discord's image hash, if they have one.
+export type VoicePerson = { id: string; name: string; avatar: string | null; speaking: boolean };
+export type VoiceStatus = { state: VoiceState; others: boolean; self: boolean; people: VoicePerson[] };
 export type VoiceTrack = { startedAt: number; lastAt: number };
 export type Conversation = { track: VoiceTrack; handled: boolean };
 export type TalkAction = 'pause' | 'resume' | null;
@@ -66,10 +68,21 @@ export function parseVoiceSettings(value: unknown): VoiceSettings {
     };
 }
 
+const DISCORD_ID = /^\d{1,20}$/;
+const AVATAR_HASH = /^(a_)?[0-9a-f]{32}$/;
+
+function parsePerson(value: unknown): VoicePerson[] {
+    if (typeof value !== 'object' || value === null) return [];
+    const { id, name, avatar, speaking } = value as Record<keyof VoicePerson, unknown>;
+    if (typeof id !== 'string' || !DISCORD_ID.test(id) || typeof name !== 'string') return [];
+    return [{ id, name, avatar: typeof avatar === 'string' && AVATAR_HASH.test(avatar) ? avatar : null, speaking: speaking === true }];
+}
+
 export function parseVoiceStatus(value: unknown): VoiceStatus | null {
     if (typeof value !== 'object' || value === null) return null;
-    const { state, others, self } = value as Record<keyof VoiceStatus, unknown>;
-    return isState(state) && typeof others === 'boolean' && typeof self === 'boolean' ? { state, others, self } : null;
+    const { state, others, self, people } = value as Record<keyof VoiceStatus, unknown>;
+    if (!isState(state) || typeof others !== 'boolean' || typeof self !== 'boolean') return null;
+    return { state, others, self, people: Array.isArray(people) ? people.flatMap(parsePerson) : [] };
 }
 
 export const newTrack = (now: number): VoiceTrack => ({ startedAt: now, lastAt: now });

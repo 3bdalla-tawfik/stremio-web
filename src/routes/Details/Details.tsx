@@ -34,6 +34,7 @@ import Hero from './Hero';
 import Actions from './Actions';
 import type { PrimaryAction } from './Actions';
 import Download from './Actions/Download';
+import ShareToDiscord from './Actions/ShareToDiscord';
 import Toolbar from './Actions/Toolbar';
 import Videos from './Videos';
 import type { ScrollMemory } from './Videos';
@@ -182,7 +183,7 @@ const Details = () => {
     const single = local && !episodic ? local.items[0] : null;
     const streamDownload = selectedId ? title?.items.find((item) => item.videoId === selectedId) ?? null : single;
     const resume = title && !selectedId ? getResumeItem(title.items) : streamDownload;
-    const { room: partyRoom, reportMovie, isHost: partyHost } = useParty();
+    const { room: partyRoom, reportMovie, shareToDiscord, isHost: partyHost } = useParty();
     const partyMedia = useMemo(() => getPartyMedia(type, id, selectedId), [type, id, selectedId]);
     const isPartyStream = partyRoom !== null && partyRoom.media !== null && sameMedia(partyMedia, partyRoom.media);
     useEffect(() => {
@@ -319,6 +320,12 @@ const Details = () => {
                                     titleName={preview?.name ?? streamDownload.video?.title ?? streamDownload.id}
                                     onRemove={downloads.remove}
                                 />
+                                :
+                                null
+                        }
+                        {
+                            partyMedia !== null ?
+                                <ShareToDiscord disabled={partyRoom !== null && !isPartyStream} onClick={shareToDiscord} />
                                 :
                                 null
                         }

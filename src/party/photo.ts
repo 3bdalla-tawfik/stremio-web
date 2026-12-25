@@ -1,5 +1,6 @@
 export const PHOTO = {
     collection: 'photos',
+    storage: 'watch-party.photo',
     accept: 'image/*',
     prefix: 'data:image/jpeg;base64,',
     // Firestore documents hold at most 1 MiB. Firestore rules repeat this limit.
@@ -9,7 +10,13 @@ export const PHOTO = {
     minSide: 320,
 } as const;
 
-export class PhotoError extends Error {}
+export class PhotoError extends Error {
+    constructor(message?: string, options?: ErrorOptions) {
+        super(message, options);
+        // The app compiles to ES5, where instanceof does not recognize Error subclasses otherwise.
+        Object.setPrototypeOf(this, PhotoError.prototype);
+    }
+}
 
 export const validPhoto = (image: unknown): image is string =>
     typeof image === 'string' && image.length <= PHOTO.maxLength && image.startsWith(PHOTO.prefix);

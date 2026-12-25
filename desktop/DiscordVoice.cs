@@ -23,6 +23,8 @@ internal struct VoiceStatus
     internal string State;
     internal bool Others;
     internal bool Self;
+    // Everyone in the call except bots, ready to serialize.
+    internal List<Dictionary<string, object>> People;
 }
 
 // Asks the Discord desktop app who is talking in the current call. It receives no audio.
@@ -35,16 +37,17 @@ internal sealed class DiscordVoice : IDisposable
     private const string SettingsUpdate = "VOICE_SETTINGS_UPDATE";
     private const string ChannelSelect = "VOICE_CHANNEL_SELECT";
     private const string PersonJoined = "VOICE_STATE_CREATE";
+    private const string PersonChanged = "VOICE_STATE_UPDATE";
     private const string PersonLeft = "VOICE_STATE_DELETE";
     private const string SpeakingStart = "SPEAKING_START";
     private const string SpeakingStop = "SPEAKING_STOP";
-    private static readonly string[] ChannelEvents = { PersonJoined, PersonLeft, SpeakingStart, SpeakingStop };
+    private static readonly string[] ChannelEvents = { PersonJoined, PersonChanged, PersonLeft, SpeakingStart, SpeakingStop };
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(10);
 
     private readonly object gate = new object();
     private readonly HashSet<string> speaking = new HashSet<string>();
-    // Music bots talk all the time, so they never count.
-    private readonly HashSet<string> bots = new HashSet<string>();
+    // In the order they joined.
+    private readonly List<Person> people = new List<Person>();
     private string state;
     private bool hasAccess;
     private bool running;
@@ -54,6 +57,14 @@ internal sealed class DiscordVoice : IDisposable
     private string channelId = "";
     private bool muted;
     private bool deafened;
+
+    private sealed class Person
+    {
+        internal string Id;
+        internal string Name;
+        internal string Avatar;
+        internal bool Bot;
+    }
 
     internal DiscordVoice()
     {
@@ -67,12 +78,25 @@ internal sealed class DiscordVoice : IDisposable
         lock (gate)
         {
             if (hasAccess && DateTime.UtcNow >= retryAt) Begin(false);
-            var status = new VoiceStatus { State = state };
-            if (state != DiscordState.Connected || deafened) return status;
-            foreach (var person in speaking)
+            var status = new VoiceStatus { State = state, People = new List<Dictionary<string, object>>() };
+            if (state != DiscordState.Connected) return status;
+            foreach (var person in people)
             {
-                if (person == selfId) status.Self = !muted;
-                else if (!bots.Contains(person)) status.Others = true;
+                // Music bots talk all the time, so they never count.
+                if (person.Bot) continue;
+                status.People.Add(new Dictionary<string, object>
+                {
+                    { DesktopSettings.PersonIdKey, person.Id },
+                    { DesktopSettings.PersonNameKey, person.Name },
+                    { DesktopSettings.PersonAvatarKey, person.Avatar },
+                    { DesktopSettings.PersonSpeakingKey, speaking.Contains(person.Id) && (person.Id != selfId || !muted) }
+                });
+            }
+            if (deafened) return status;
+            foreach (var id in speaking)
+            {
+                if (id == selfId) status.Self = !muted;
+                else if (!people.Exists(person => person.Id == id && person.Bot)) status.Others = true;
             }
             return status;
         }
@@ -205,11 +229,14 @@ internal sealed class DiscordVoice : IDisposable
                 speaking.Remove(DiscordPipe.Text(data, "user_id"));
                 break;
             case PersonJoined:
-                NoteBot(data);
+            case PersonChanged:
+                Note(data);
                 break;
             case PersonLeft:
+                var left = DiscordPipe.Text(DiscordPipe.Child(data, "user"), "id");
                 // Someone who leaves mid-sentence never sends a stop.
-                speaking.Remove(DiscordPipe.Text(DiscordPipe.Child(data, "user"), "id"));
+                speaking.Remove(left);
+                people.RemoveAll(person => person.Id == left);
                 break;
         }
     }
@@ -221,13 +248,17 @@ internal sealed class DiscordVoice : IDisposable
         lock (gate)
         {
             previous = channelId;
-            if (next == previous) return;
-            LeaveChannel();
+            if (next != previous) LeaveChannel();
             channelId = next;
-            foreach (var person in DiscordPipe.Items(channel, "voice_states")) NoteBot(person as Dictionary<string, object>);
+            people.Clear();
+            foreach (var person in DiscordPipe.Items(channel, "voice_states")) Note(person as Dictionary<string, object>);
         }
+        if (next == previous) return;
         if (previous.Length > 0) SendForChannel(pipe, Unsubscribe, previous);
-        if (next.Length > 0) SendForChannel(pipe, Subscribe, next);
+        if (next.Length == 0) return;
+        SendForChannel(pipe, Subscribe, next);
+        // Ask again, because someone may have joined or left before the subscription started.
+        pipe.Send(GetChannel, null, new Dictionary<string, object>());
     }
 
     private static void SendForChannel(DiscordPipe pipe, string command, string channel)
@@ -235,17 +266,33 @@ internal sealed class DiscordVoice : IDisposable
         foreach (var name in ChannelEvents) pipe.Send(command, name, new Dictionary<string, object> { { "channel_id", channel } });
     }
 
-    private void NoteBot(Dictionary<string, object> person)
+    // Adds or updates someone in the current channel.
+    private void Note(Dictionary<string, object> voice)
     {
-        var user = DiscordPipe.Child(person, "user");
-        if (DiscordPipe.Flag(user, "bot")) bots.Add(DiscordPipe.Text(user, "id"));
+        var user = DiscordPipe.Child(voice, "user");
+        var id = DiscordPipe.Text(user, "id");
+        if (id.Length == 0) return;
+        var person = people.Find(entry => entry.Id == id);
+        if (person == null)
+        {
+            person = new Person { Id = id };
+            people.Add(person);
+        }
+        person.Name = FirstText(DiscordPipe.Text(voice, "nick"), DiscordPipe.Text(user, "global_name"), DiscordPipe.Text(user, "username"));
+        person.Avatar = DiscordPipe.Text(user, "avatar");
+        person.Bot = DiscordPipe.Flag(user, "bot");
+    }
+
+    private static string FirstText(params string[] choices)
+    {
+        return Array.Find(choices, choice => choice.Length > 0) ?? "";
     }
 
     private void LeaveChannel()
     {
         channelId = "";
         speaking.Clear();
-        bots.Clear();
+        people.Clear();
     }
 
     private void SetState(string next)

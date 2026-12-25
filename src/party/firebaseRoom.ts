@@ -1,18 +1,25 @@
 import { FirebaseError, initializeApp, type FirebaseOptions } from 'firebase/app';
 import { connectAuthEmulator, getAuth, signInAnonymously } from 'firebase/auth';
 import {
-    collection, connectFirestoreEmulator, doc, getDocFromServer, getFirestore, onSnapshot,
+    FieldPath, collection, connectFirestoreEmulator, doc, getDocFromServer, getFirestore, increment, onSnapshot,
     deleteDoc, runTransaction, serverTimestamp, setDoc, updateDoc, type DocumentData, type Timestamp,
 } from 'firebase/firestore';
+import { FunctionsError, connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
+import backgroundInterval from 'stremio/common/backgroundInterval';
+import { BOT, BotError, readBotReason } from './discord/model';
 import { PHOTO, validPhoto } from './photo';
-import { SNOW, readBall, readColumns, type Ball, type Columns } from './snow/model';
 import {
-    COMMAND, MEMBER, NO_PERMISSIONS, PARTY, PARTY_CONFIGURATION_REQUIRED, canControl, initialPlayback,
-    memberOnline, memberPlaybackIntent, nextPlayback, partyCode, pointAt, positionAt, sameMedia,
-    type Media, type Member, type Permission, type PlaybackIntent, type Room,
+    COMMAND, MEMBER, NO_PERMISSIONS, PARTY, PARTY_CONFIGURATION_REQUIRED, canControl, canTakeOver, heartbeatDue, hostOnline, initialPlayback,
+    memberPlaybackIntent, nextPlayback, partyCode, playbackOn, pointAt, positionAt, sameMedia,
+    type Media, type Member, type Permission, type PlaybackIntent, type ReadyCheck, type Room, type VideoLength,
 } from './model';
+import type { ScreenText } from './text/model';
 
-type StoredRoom = Omit<Room, 'createdAt' | 'endedAt'> & { createdAt: Timestamp; endedAt: Timestamp | null };
+type StoredRoom = Omit<Room, 'createdAt' | 'endedAt' | 'hostSince'> & {
+    createdAt: Timestamp;
+    endedAt: Timestamp | null;
+    hostSince?: Timestamp | null;
+};
 type StoredReaction = { emoji: string; at: Timestamp | null };
 type StoredMember = Omit<Member, 'lastSeen' | 'reaction'> & { lastSeen: Timestamp | null; reaction?: StoredReaction | null };
 type Start = { media: Media | null; position: number };
@@ -26,7 +33,12 @@ export function logPartyFailure(operation: string, failure: unknown) {
 
 function readRoom(data: DocumentData): Room {
     const room = data as StoredRoom;
-    return { ...room, createdAt: room.createdAt.toMillis(), endedAt: room.endedAt?.toMillis() ?? null };
+    return {
+        ...room,
+        createdAt: room.createdAt.toMillis(),
+        endedAt: room.endedAt?.toMillis() ?? null,
+        hostSince: room.hostSince?.toMillis() ?? null,
+    };
 }
 
 function readMember(data: DocumentData): Member {
@@ -49,7 +61,9 @@ function initializeRoomClient() {
     const app = initializeApp(options, PARTY.root);
     const auth = getAuth(app);
     const database = getFirestore(app);
+    const functions = getFunctions(app, BOT.region);
     if (useEmulator) {
+        connectFunctionsEmulator(functions, host, BOT.emulatorPort);
         connectAuthEmulator(auth, `http://${host}:${authPort}`, { disableWarnings: true });
         connectFirestoreEmulator(database, host, firestorePort);
     }
@@ -60,7 +74,6 @@ function initializeRoomClient() {
     const roomRef = (code: string) => doc(database, PARTY.root, code);
     const membersRef = (code: string) => collection(roomRef(code), PARTY.members);
     const memberRef = (code: string, uid: string) => doc(membersRef(code), uid);
-    const snowRef = (code: string) => collection(roomRef(code), SNOW.collection);
     const photosRef = (code: string) => collection(roomRef(code), PHOTO.collection);
 
     async function identify() {
@@ -68,6 +81,17 @@ function initializeRoomClient() {
         if (auth.currentUser) return auth.currentUser.uid;
         signingIn ??= signInAnonymously(auth).finally(() => { signingIn = undefined; });
         return (await signingIn).user.uid;
+    }
+
+    // Asks the Discord bot. Problems that the person can fix become a BotError.
+    async function askBot<Answer>(name: typeof BOT.link | typeof BOT.share, code: string) {
+        await identify();
+        try {
+            return (await httpsCallable<{ code: string }, Answer>(functions, name)({ code })).data;
+        } catch (failure) {
+            const reason = failure instanceof FunctionsError ? readBotReason(failure.details) : null;
+            throw reason === null ? failure : new BotError(reason);
+        }
     }
 
     async function openRoom(code: string, uid: string) {
@@ -80,6 +104,9 @@ function initializeRoomClient() {
 
     return {
         now,
+        // Watch stats share this sign-in and database.
+        identify,
+        database,
         async create(start: () => Start, name: string) {
             const uid = await identify();
             const { media, position } = start();
@@ -124,7 +151,7 @@ function initializeRoomClient() {
         watch(
             code: string,
             uid: string,
-            isHost: boolean,
+            startsAsHost: boolean,
             onRoom: (room: Room | null) => void,
             onMembers: (members: Record<string, Member>) => void,
             onConnected: (connected: boolean) => void,
@@ -133,42 +160,51 @@ function initializeRoomClient() {
             const membership = memberRef(code, uid);
             const reference = roomRef(code);
             let watching = true;
+            let isHost = startsAsHost;
+            // Until its first report as host, a new host's last report is an old one from its time as a guest.
+            let promoted = false;
             let sending = false;
             let roomFromServer = false;
             let submittedAt = 0;
-            let confirmedAt = 0;
+            // Any member's heartbeat proves that this device still receives the room.
+            let heardAt = 0;
+            let synchronized = false;
             let heartbeatId: string | null = null;
             let acknowledgedId: string | null = null;
 
             const updateConnection = () => {
-                onConnected(roomFromServer && Date.now() - confirmedAt < PARTY.presenceTimeoutMs);
+                onConnected(roomFromServer && synchronized && Date.now() - heardAt < PARTY.hostTimeoutMs);
             };
             const heartbeat = async () => {
                 updateConnection();
-                if (sending) return;
+                const time = Date.now();
+                if (sending || (synchronized && !heartbeatDue(isHost, time - submittedAt, time - heardAt))) return;
                 sending = true;
                 submittedAt = Date.now();
                 heartbeatId = partyCode();
+                const checksGap = isHost && !promoted;
                 try {
                     await runTransaction(database, async (transaction) => {
                         if (!watching) return;
-                        if (isHost) {
+                        if (checksGap) {
                             const member = await transaction.get(membership);
                             const seen = member.exists() ? readMember(member.data()).lastSeen : null;
-                            if (seen !== null && now() - seen >= PARTY.presenceTimeoutMs) {
+                            if (seen !== null && now() - seen >= PARTY.hostTimeoutMs) {
                                 const snapshot = await transaction.get(reference);
                                 if (snapshot.exists()) {
-                                    const { playback } = readRoom(snapshot.data());
-                                    if (playback.target.playing || playback.autoResume) {
-                                        const stoppedAt = Math.floor(seen) + PARTY.presenceTimeoutMs;
+                                    const { host, playback } = readRoom(snapshot.data());
+                                    // Someone may have taken over during the gap.
+                                    if (host === uid && playbackOn(playback)) {
+                                        const stoppedAt = Math.floor(seen) + PARTY.hostTimeoutMs;
                                         const position = positionAt(pointAt(playback, stoppedAt), stoppedAt);
-                                        transaction.update(reference, { playback: nextPlayback(playback, { kind: COMMAND.hold, position }, stoppedAt) });
+                                        transaction.update(reference, { playback: nextPlayback(playback, { kind: COMMAND.hold, position }, stoppedAt, uid) });
                                     }
                                 }
                             }
                         }
                         transaction.update(membership, { lastSeen: serverTimestamp(), heartbeatId });
                     });
+                    promoted = false;
                 } catch (error) {
                     if (watching) {
                         logPartyFailure('presence heartbeat', error);
@@ -183,28 +219,35 @@ function initializeRoomClient() {
                 roomFromServer = !snapshot.metadata.fromCache;
                 updateConnection();
                 if (roomFromServer && !snapshot.metadata.hasPendingWrites) {
-                    onRoom(snapshot.exists() ? readRoom(snapshot.data()) : null);
+                    const room = snapshot.exists() ? readRoom(snapshot.data()) : null;
+                    if (room !== null && (room.host === uid) !== isHost) {
+                        isHost = room.host === uid;
+                        promoted = isHost;
+                        if (isHost) void heartbeat();
+                    }
+                    onRoom(room);
                 }
             }, onError);
             const stopMembers = onSnapshot(membersRef(code), { includeMetadataChanges: true }, (snapshot) => {
                 if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return;
+                heardAt = Date.now();
                 const members = Object.fromEntries(snapshot.docs.map((entry) => [entry.id, readMember(entry.data())]));
                 const ownSeen = members[uid]?.lastSeen;
                 const ownHeartbeat = snapshot.docs.find((entry) => entry.id === uid)?.data().heartbeatId;
                 if (ownSeen !== undefined && ownSeen !== null && ownHeartbeat === heartbeatId && ownHeartbeat !== acknowledgedId) {
                     acknowledgedId = ownHeartbeat;
-                    confirmedAt = Date.now();
-                    offset = Math.round(ownSeen - (submittedAt + confirmedAt) / 2);
-                    updateConnection();
+                    synchronized = true;
+                    offset = Math.round(ownSeen - (submittedAt + heardAt) / 2);
                 }
+                updateConnection();
                 onMembers(members);
             }, onError);
 
             void heartbeat();
-            const timer = window.setInterval(() => void heartbeat(), PARTY.heartbeatMs);
+            const stopTimer = backgroundInterval(() => void heartbeat(), PARTY.hostHeartbeatMs);
             return () => {
                 watching = false;
-                window.clearInterval(timer);
+                stopTimer();
                 stopMembers();
                 stopRoom();
             };
@@ -224,11 +267,11 @@ function initializeRoomClient() {
                     const member = readMember(author.data());
                     if (member.status !== MEMBER.active || !canControl(false, member.permissions, intent)) return;
                     const host = await transaction.get(memberRef(code, room.host));
-                    if (!host.exists() || !memberOnline(readMember(host.data()), now())) return;
+                    if (!host.exists() || !hostOnline(readMember(host.data()), now(), room.hostSince)) return;
                 }
                 const at = now();
                 const command = isHost ? intent : memberPlaybackIntent(room.playback, intent, at);
-                transaction.update(reference, { playback: nextPlayback(room.playback, command, at) });
+                transaction.update(reference, { playback: nextPlayback(room.playback, command, at, uid) });
             });
         },
         async share(code: string, media: Media) {
@@ -247,31 +290,42 @@ function initializeRoomClient() {
                 }
             });
         },
+        // Returns the name of the connected Discord server.
+        linkDiscord: async (code: string) => (await askBot<{ server: string }>(BOT.link, code)).server,
+        async shareToDiscord(code: string) {
+            await askBot(BOT.share, code);
+        },
         setBuffer: (code: string, seconds: number) => updateDoc(roomRef(code), { bufferSeconds: seconds }),
         setName: (code: string, uid: string, name: string) => updateDoc(memberRef(code, uid), { name }),
         react: (code: string, uid: string, emoji: string) =>
-            updateDoc(memberRef(code, uid), { reaction: { emoji, at: serverTimestamp() } }),
-        watchSnow(
-            code: string,
-            onBall: (slot: number, ball: Ball | null) => void,
-            onColumns: (columns: Columns) => void,
-            onError: (error: Error) => void,
-        ) {
-            return onSnapshot(snowRef(code), (snapshot) => {
-                snapshot.docChanges().forEach(({ type, doc: entry }) => {
-                    const data = type === 'removed' ? {} : entry.data();
-                    if (entry.id === SNOW.driftId) {
-                        onColumns(readColumns(data.columns ?? {}));
-                        return;
-                    }
-                    const slot = Number(entry.id.slice(SNOW.ballPrefix.length));
-                    if (Number.isInteger(slot) && slot >= 0 && slot < SNOW.slots) onBall(slot, readBall(data));
-                });
-            }, onError);
-        },
-        saveSnowball: (code: string, slot: number, ball: Ball) => setDoc(doc(snowRef(code), `${SNOW.ballPrefix}${slot}`), ball),
-        // Merging lets people push snow in different places at the same time.
-        saveSnowColumns: (code: string, columns: Columns) => setDoc(doc(snowRef(code), SNOW.driftId), { columns }, { merge: true }),
+            updateDoc(memberRef(code, uid), 'reaction', { emoji, at: serverTimestamp() }, new FieldPath('emojis', emoji), increment(1)),
+        showText: (code: string, screenText: ScreenText) => updateDoc(roomRef(code), { screenText }),
+        // Null cancels the check.
+        askReady: (code: string, readyCheck: ReadyCheck | null) => updateDoc(roomRef(code), { readyCheck }),
+        answerReady: (code: string, uid: string, checkAt: number) => updateDoc(memberRef(code, uid), { ready: checkAt }),
+        reportVideo: (code: string, uid: string, video: VideoLength) => updateDoc(memberRef(code, uid), { video }),
+        handOver: (code: string, uid: string) => updateDoc(roomRef(code), { host: uid, hostSince: serverTimestamp() }),
+        // Returns false when the host came back or someone else was faster.
+        takeOver: (code: string, uid: string) => runTransaction(database, async (transaction) => {
+            const reference = roomRef(code);
+            const snapshot = await transaction.get(reference);
+            if (!snapshot.exists()) throw new Error(PARTY_UNAVAILABLE);
+            const room = readRoom(snapshot.data());
+            const snapshotOfHost = await transaction.get(memberRef(code, room.host));
+            if (!snapshotOfHost.exists()) return false;
+            const host = readMember(snapshotOfHost.data());
+            const at = now();
+            if (!canTakeOver(host, at, room.hostSince)) return false;
+            // Everyone stopped when the host was lost, so the time since then has not been watched.
+            const lostAt = Math.floor(Math.max(host.lastSeen ?? 0, room.hostSince ?? 0)) + PARTY.hostTimeoutMs;
+            const position = positionAt(pointAt(room.playback, lostAt), lostAt);
+            transaction.update(reference, {
+                host: uid,
+                hostSince: serverTimestamp(),
+                ...(playbackOn(room.playback) && { playback: nextPlayback(room.playback, { kind: COMMAND.hold, position }, at, uid) }),
+            });
+            return true;
+        }),
         watchPhotos(code: string, onPhotos: (photos: Record<string, string>) => void, onError: (error: Error) => void) {
             return onSnapshot(photosRef(code), (snapshot) => {
                 onPhotos(Object.fromEntries(snapshot.docs.flatMap((entry) => {

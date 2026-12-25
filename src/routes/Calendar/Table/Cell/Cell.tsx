@@ -5,6 +5,8 @@ import Icon from '@stremio/stremio-icons/react';
 import classNames from 'classnames';
 import { useNavigateWithOrigin } from 'stremio-router';
 import { Button, HorizontalScroll, Image } from 'stremio/components';
+import type { DaySummary } from 'stremio/watchStats/model';
+import { DayMarks } from '../../WatchStats';
 import styles from './Cell.less';
 
 type Props = {
@@ -12,10 +14,11 @@ type Props = {
     monthInfo: CalendarMonthInfo,
     date: CalendarDate,
     items: CalendarContentItem[],
+    watched?: DaySummary,
     onClick: (date: CalendarDate) => void,
 };
 
-const Cell = ({ selected, monthInfo, date, items, onClick }: Props) => {
+const Cell = ({ selected, monthInfo, date, items, watched, onClick }: Props) => {
     const { navigateWithOrigin } = useNavigateWithOrigin();
     const [active, today] = useMemo(() => [
         date.day === selected?.day,
@@ -41,6 +44,7 @@ const Cell = ({ selected, monthInfo, date, items, onClick }: Props) => {
                 <div className={styles['day']}>
                     {date.day}
                 </div>
+                {watched !== undefined && <DayMarks summary={watched} />}
             </div>
             <HorizontalScroll className={styles['items']}>
                 {

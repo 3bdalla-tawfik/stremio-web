@@ -1,0 +1,51 @@
+// Copyright (C) 2017-2026 Smart code 203358507
+
+@import (reference) './styles.less';
+
+// The party dialog styles every button, so these selectors need the extra weight.
+.tabs.tabs {
+    display: flex;
+    flex: none;
+    gap: 3px;
+    padding: 3px;
+    border-radius: 0.75rem;
+    background: #00000040;
+
+    button {
+        flex: 1;
+        padding: 0.45rem 0.5rem;
+        border: 0;
+        border-radius: 0.6rem;
+        background: transparent;
+        color: @muted;
+        font-size: 0.9rem;
+
+        &:hover:not([aria-selected='true']) { background: #ffffff12; }
+        &:focus-visible { outline-offset: -2px; }
+        &[aria-selected='true'] { background: @raised-hover; color: @text; }
+    }
+}
+
+.panel {
+    display: flex;
+    flex: 0 1 auto;
+    flex-direction: column;
+    gap: 0.75rem;
+    // Keeps the dialog from jumping between short tabs.
+    min-height: 14rem;
+    // Leaves room for focus rings, which the scrolling edge would cut.
+    margin: 0.5rem -0.35rem 0;
+    padding: 0.35rem;
+    overflow-y: auto;
+    animation: tab-in 220ms @ease-out;
+
+    > * { flex: none; }
+}
+
+@keyframes tab-in {
+    from { opacity: 0; transform: translateY(0.4rem); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .panel { animation: none; }
+}

@@ -23,30 +23,52 @@
 @ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 @dialog-duration: 280ms;
 @rise-duration: 420ms;
-@stagger-step: 40ms;
 @avatar-size: 2.25rem;
 @row-gap: 0.6rem;
 
-// Delay each direct child a little more than the previous one.
-.party-stagger(@count) when (@count > 0) {
-    &:nth-child(@{count}) { animation-delay: (@count * @stagger-step); }
-    .party-stagger((@count - 1));
+// A checkbox drawn as a switch.
+.party-switch() {
+    position: relative;
+    flex: none;
+    width: 2.5rem;
+    height: 1.4rem;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: @line-strong;
+    cursor: inherit;
+    transition: background 180ms;
+
+    &::after {
+        content: '';
+        position: absolute;
+        top: 0.2rem;
+        left: 0.2rem;
+        width: 1rem;
+        height: 1rem;
+        border-radius: 50%;
+        background: @text;
+        transition: transform 220ms @ease-spring;
+    }
+
+    &:checked { background: @accent; }
+    &:checked::after { transform: translateX(1.1rem); }
 }
 
 .dialog {
     box-sizing: border-box;
-    width: min(31rem, calc(100vw - 2rem));
-    max-height: calc(100vh - 2rem);
+    width: min(26rem, calc(100vw - 2rem));
+    max-height: min(38rem, calc(100vh - 2rem));
     // The app resets every margin, which would pin the dialog to the top left corner.
     margin: auto;
-    padding: 2rem;
-    overflow-y: auto;
+    padding: 1.1rem;
     border: 1px solid #51416d;
-    border-radius: 1.25rem;
+    border-radius: 1.1rem;
     background: radial-gradient(ellipse at 100% 0%, @surface-glow 0%, transparent 45%), @surface;
     box-shadow: 0 1.5rem 5rem #090510bb;
     color: @text;
-    scrollbar-width: thin;
+    // Not under [open], so the layout keeps its shape while the dialog fades out.
+    flex-direction: column;
     // Closed state; `allow-discrete` keeps the dialog rendered until it has faded out.
     opacity: 0;
     transform: translateY(1rem) scale(0.96);
@@ -54,6 +76,8 @@
         overlay @dialog-duration allow-discrete, display @dialog-duration allow-discrete;
 
     &[open] {
+        // The tabs scroll between a header and a footer that stay in place.
+        display: flex;
         opacity: 1;
         transform: none;
     }
@@ -70,16 +94,11 @@
         backdrop-filter: blur(6px);
     }
 
-    &[open] > * {
-        animation: party-rise @rise-duration @ease-out backwards;
-        .party-stagger(7);
-    }
-
     button, input, select {
         box-sizing: border-box;
-        padding: 0.75rem 1rem;
+        padding: 0.55rem 0.85rem;
         border: 1px solid @line-strong;
-        border-radius: 0.65rem;
+        border-radius: 0.6rem;
         background: @raised;
         color: inherit;
         font: inherit;
@@ -93,7 +112,7 @@
         &:hover:not(:disabled) { background: @raised-hover; border-color: #a88acb; }
         &:active:not(:disabled) { transform: scale(0.97); }
         &:disabled { opacity: 0.55; cursor: default; }
-        &:focus-visible { outline: 2px solid @accent-soft; outline-offset: 3px; }
+        &:focus-visible { outline: 2px solid @accent-soft; outline-offset: 2px; }
     }
 
     input, select {
@@ -104,16 +123,18 @@
 
     input { min-width: 0; flex: 1; }
     select { color-scheme: dark; cursor: pointer; }
-    p, form { margin: 1.25rem 0; }
-    form > label { flex: 1; min-width: 0; }
-    > label { margin-bottom: 1rem; }
-    [role='status'] { color: @muted; line-height: 1.5; }
+    small { color: @muted; font-size: 0.8rem; line-height: 1.4; }
+    h3 { margin-bottom: 0.4rem; color: @muted; font-size: 0.85rem; font-weight: 600; }
+    [role='status'] { color: @muted; line-height: 1.45; }
 
-    [role='alert'] {
-        padding: 0.8rem 1rem;
+    > [role='alert'] {
+        flex: none;
+        margin-top: 0.6rem;
+        padding: 0.6rem 0.8rem;
         border-radius: 0.6rem;
         background: @danger-surface;
         color: #ffd1dc;
+        font-size: 0.9rem;
     }
 
     &[open] > [role='alert'] { animation: party-shake 420ms @ease-out; }
@@ -125,25 +146,26 @@
     gap: @row-gap;
 }
 
-.dialog .header {
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 1rem;
-    margin-bottom: 1.75rem;
+// The app hides overflow on every element, which cuts off the rings and glows around these.
+.header, .header > div, .eyebrow, .liveDot, .row, .profile, .footer {
+    overflow: visible;
+}
 
-    h2 { margin: 0.3rem 0 0; font-size: 2rem; line-height: 1.1; letter-spacing: -0.04em; }
+.dialog .header {
+    flex: none;
+    margin-bottom: 0.9rem;
+
+    > div { flex: 1; min-width: 0; }
+    h2 { font-size: 1.3rem; font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; }
 }
 
 .dialog .eyebrow {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    margin: 0;
+    gap: 0.45rem;
+    margin-top: 0.15rem;
     color: @muted;
     font-size: 0.8rem;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
 }
 
 .liveDot {
@@ -172,8 +194,8 @@
     display: grid;
     place-items: center;
     flex: none;
-    width: 2.5rem;
-    height: 2.5rem;
+    width: 2.1rem;
+    height: 2.1rem;
     padding: 0;
     border-color: transparent;
     border-radius: 50%;
@@ -183,85 +205,47 @@
 }
 
 .closeIcon {
-    width: 1.1rem;
-    height: 1.1rem;
+    width: 1rem;
+    height: 1rem;
     color: @text;
 }
 
-.dialog .codeCard {
-    position: relative;
+.dialog .codeButton {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    margin: 0 0 1.25rem;
-    padding: 1rem 1rem 1rem 1.25rem;
-    overflow: hidden;
-    border: 1px solid #5a4771;
-    border-radius: 0.85rem;
-    background: linear-gradient(135deg, #ffffff12, #ffffff05);
-
-    // One light sweep across the card each time the dialog opens.
-    &::after {
-        content: '';
-        position: absolute;
-        inset: 0;
-        background: linear-gradient(100deg, transparent 30%, #ffffff17 50%, transparent 70%);
-        transform: translateX(-100%);
-        animation: party-sheen 1.1s 320ms @ease-out;
-        pointer-events: none;
-    }
-}
-
-.codeText {
-    display: flex;
+    flex: none;
     flex-direction: column;
-    gap: 0.2rem;
-    min-width: 0;
+    align-items: center;
+    padding: 0.35rem 0.75rem;
 
-    small { color: @muted; font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; }
+    .code { font-size: 1.05rem; }
+    small { font-size: 0.7rem; font-weight: 400; line-height: 1.3; }
+
+    &.copied {
+        &, &:hover:not(:disabled) { border-color: @online; background: fade(@online, 16%); }
+        small { color: #bbf7d0; }
+    }
 }
 
 .code {
     user-select: text;
     font-family: monospace;
-    font-size: 1.5rem;
-    letter-spacing: 0.16em;
+    letter-spacing: 0.14em;
 }
 
-.dialog button.copied {
-    &, &:hover:not(:disabled) {
-        border-color: @online;
-        background: fade(@online, 16%);
-        color: #bbf7d0;
-    }
-}
-
-.swap {
-    display: inline-block;
-    animation: party-pop 320ms @ease-spring;
-}
+.swap { animation: party-pop 320ms @ease-spring; }
 
 .dialog .primary {
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 0.6rem;
-    width: 100%;
-    padding: 1rem 1.15rem;
+    padding: 0.7rem 1rem;
     border-color: #ad83eb;
     background: linear-gradient(110deg, @accent-deep, @accent, @accent-deep);
     background-size: 200% 100%;
-    box-shadow: 0 0.5rem 1.5rem fade(@accent-deep, 35%);
-    transition: background-position 600ms @ease-out, box-shadow 200ms, transform 180ms @ease-spring;
+    transition: background-position 600ms @ease-out, transform 180ms @ease-spring;
 
-    &:hover:not(:disabled) {
-        background-position: 100% 0;
-        box-shadow: 0 0.75rem 2rem fade(@accent-deep, 45%);
-        transform: translateY(-1px);
-    }
-
-    &:active:not(:disabled) { transform: scale(0.98); }
+    &:hover:not(:disabled) { background-position: 100% 0; }
 }
 
 // Spinner on the main action while a request is running.
@@ -275,160 +259,80 @@
     animation: party-spin 700ms linear infinite;
 }
 
-.dialog .divider {
+.dialog .joiningAs, .dialog .version {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
-    margin: 1.5rem 0 0;
+    justify-content: space-between;
+    gap: @row-gap;
     color: @muted;
-    font-size: 0.8rem;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font-size: 0.9rem;
 
-    &::before, &::after {
-        content: '';
-        flex: 1;
-        height: 1px;
-        background: @line;
-    }
-
-    + form { margin-top: 0.75rem; }
+    button { padding: 0.25rem 0.7rem; font-size: 0.8rem; }
 }
 
 .dialog .codeInput {
     font-family: monospace;
-    letter-spacing: 0.18em;
+    letter-spacing: 0.14em;
     text-transform: uppercase;
+
+    &::placeholder { font-family: 'PlusJakartaSans', 'Arial', sans-serif; letter-spacing: normal; text-transform: none; }
 }
 
-.dialog .members {
+.dialog .recent {
     list-style: none;
-    margin: 1.5rem 0;
-    padding: 0.25rem 1rem;
+    padding: 0 0.75rem;
     border: 1px solid @line;
-    border-radius: 0.85rem;
+    border-radius: 0.75rem;
     background: #ffffff08;
 
-    li {
-        padding: 0.75rem 0;
-        animation: party-rise @rise-duration @ease-out backwards;
-        .party-stagger(7);
-    }
-
+    li { min-height: 2.5rem; }
     li + li { border-top: 1px solid @line; }
-    li > :first-child { flex: 1; }
-    li > span:nth-child(2) { color: @muted; font-size: 0.85rem; }
-
-    li > small {
-        display: block;
-        margin: 0.4rem 0 0 (@avatar-size + @row-gap);
-        color: @muted;
-    }
-
-    button { padding: 0.4rem 0.8rem; font-size: 0.85rem; }
-
-    // Kick buttons sit in the member row; Rejoin buttons are direct list children.
-    li > .row > button:hover:not(:disabled) {
-        border-color: @danger;
-        background: fade(@danger, 15%);
-        color: #ffd1dc;
-    }
+    .code { flex: 1; font-size: 1rem; }
+    button { padding: 0.25rem 0.7rem; font-size: 0.8rem; }
 }
 
-.avatar {
+// A choice of the host: what it is on the left, the control on the right.
+.dialog .setting {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: @row-gap;
+    padding: 0 0.25rem;
+    cursor: pointer;
+
+    small { display: block; }
+    select { padding: 0.35rem 0.6rem; }
+    input[type='checkbox'] { .party-switch(); }
+}
+
+.dialog .profile {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+}
+
+.dialog .avatar {
     display: grid;
     place-items: center;
     flex: none;
-    width: @avatar-size;
-    height: @avatar-size;
+    width: 3.5rem;
+    height: 3.5rem;
     border-radius: 50%;
     background: linear-gradient(135deg, #5b4a78, #3b3150);
-    font-size: 0.95rem;
+    font-size: 1.4rem;
     font-weight: 700;
 }
 
-.hostAvatar {
-    background: linear-gradient(135deg, @accent-deep, @accent);
-    box-shadow: 0 0 0 2px fade(@accent-soft, 35%);
-}
-
-.memberName {
-    flex: 1;
-    min-width: 0;
-    overflow-wrap: anywhere;
-
-    small { display: block; color: @muted; font-size: 0.8rem; }
-}
-
-.presence {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    color: @muted;
-    font-size: 0.85rem;
-
-    &::before {
-        content: '';
-        width: 0.45rem;
-        height: 0.45rem;
-        border-radius: 50%;
-        background: @offline;
-        transition: background 300ms, box-shadow 300ms;
-    }
-
-    &.online::before {
-        background: @online;
-        box-shadow: 0 0 0 3px fade(@online, 20%);
-    }
-}
-
-.dialog .permissionList {
+.dialog .footer {
     display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    margin: 0.6rem 0 0 (@avatar-size + @row-gap);
-    padding: 0;
-    border: 0;
-
-    legend { margin-bottom: 0.45rem; padding: 0; color: @muted; font-size: 0.8rem; }
-
-    label {
-        padding: 0.4rem 0.75rem 0.4rem 0.55rem;
-        border: 1px solid @line-strong;
-        border-radius: 999px;
-        background: @raised;
-        font-size: 0.9rem;
-        transition: background 150ms, border-color 150ms;
-    }
-
-    label:has(input:checked) {
-        border-color: @accent-soft;
-        background: fade(@accent, 20%);
-    }
-
-    &:not(:disabled) label { cursor: pointer; }
-    &:disabled { opacity: 0.65; }
-}
-
-// Keep the native checkmark visible inside each permission chip.
-.dialog .permissionList input[type='checkbox'] {
-    appearance: auto;
     flex: none;
-    width: 1.1rem;
-    height: 1.1rem;
-    margin: 0;
-    padding: 0;
-    border: revert;
-    border-radius: revert;
-    background: revert;
-    box-shadow: none;
-    accent-color: @accent-soft;
-    color-scheme: dark;
-    cursor: inherit;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+
+    button { flex: 1; }
 }
 
 .dialog .leave {
-    width: 100%;
     border-color: fade(@danger-text, 30%);
     background: transparent;
     color: @danger-text;
@@ -461,10 +365,6 @@
     80%, 100% { opacity: 0; transform: scale(2.6); }
 }
 
-@keyframes party-sheen {
-    to { transform: translateX(100%); }
-}
-
 @keyframes party-pop {
     0% { opacity: 0; transform: scale(0.7); }
     100% { opacity: 1; transform: none; }
@@ -490,11 +390,4 @@
         animation: none !important;
         transition-duration: 1ms !important;
     }
-}
-
-@media (max-width: 480px) {
-    .dialog { padding: 1.25rem; }
-    .dialog .header h2 { font-size: 1.6rem; }
-    .dialog form.row { flex-wrap: wrap; }
-    .dialog form.row label { width: 100%; }
 }

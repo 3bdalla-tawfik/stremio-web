@@ -2,6 +2,7 @@
 
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { dayKey, type DaySummary } from 'stremio/watchStats/model';
 import styles from './Table.less';
 import Cell from './Cell/Cell';
 
@@ -11,10 +12,11 @@ type Props = {
     items: CalendarItem[],
     selected: CalendarDate | null,
     monthInfo: CalendarMonthInfo,
+    watchedDays: Record<string, DaySummary>,
     onChange: (date: CalendarDate) => void,
 };
 
-const Table = ({ items, selected, monthInfo, onChange }: Props) => {
+const Table = ({ items, watchedDays, selected, monthInfo, onChange }: Props) => {
     const { t } = useTranslation();
 
     const cellsOffset = useMemo(() => {
@@ -48,6 +50,7 @@ const Table = ({ items, selected, monthInfo, onChange }: Props) => {
                         <Cell
                             key={item.date.day}
                             {...item}
+                            watched={watchedDays[dayKey(new Date(item.date.year, item.date.month - 1, item.date.day))]}
                             selected={selected}
                             monthInfo={monthInfo}
                             onClick={onChange}

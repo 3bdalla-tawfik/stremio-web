@@ -80,6 +80,20 @@
     }
 }
 
+// Up to six smaller emojis in the width of four presets.
+.recent {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid @line;
+
+    .preset {
+        width: 100%;
+        height: 2rem;
+        font-size: 1.2rem;
+    }
+}
+
 .custom {
     display: flex;
     gap: 0.4rem;

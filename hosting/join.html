@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Watch together · Stremio Party</title>
+    <link rel="stylesheet" href="/join.css">
+</head>
+<body>
+    <main>
+        <h1>Watch together</h1>
+        <div id="ready" hidden>
+            <p>Your browser may ask to open Stremio Party. Allow it and you join by yourself.</p>
+            <a id="open" class="primary">Open Stremio Party</a>
+            <p>Nothing happened? Open Stremio Party once so Windows knows it, then try again. Or join with this code in <strong>Watch Party</strong>:</p>
+            <p id="code"></p>
+            <p class="note">No app yet? Ask the person who invited you for the ZIP. It works on Windows.</p>
+        </div>
+        <p id="invalid" hidden>This link has no valid party code. Use the button in Discord again.</p>
+        <noscript><p>Turn on JavaScript to open the app from here.</p></noscript>
+    </main>
+    <script src="/join.js"></script>
+</body>
+</html>

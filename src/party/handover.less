@@ -1,0 +1,81 @@
+// Copyright (C) 2017-2026 Smart code 203358507
+
+@import (reference) './styles.less';
+
+.gone {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.8rem;
+    margin-bottom: 0.75rem;
+    padding: 0.55rem 0.6rem 0.55rem 1rem;
+    border: 1px solid fade(@reconnecting, 45%);
+    border-radius: 0.75rem;
+    background: #2b2338;
+    color: @text;
+
+    button {
+        flex: none;
+        padding: 0.5rem 0.9rem;
+        border-radius: 0.6rem;
+        background: @accent-deep;
+        color: @text;
+        font-weight: 600;
+        cursor: pointer;
+
+        &:hover:not(:disabled) { background: @accent; }
+        &:focus-visible { outline: 2px solid @accent-soft; outline-offset: -2px; }
+        &:disabled { opacity: 0.55; cursor: default; }
+    }
+}
+
+.floating {
+    position: fixed;
+    bottom: 8rem;
+    left: 50%;
+    z-index: 90;
+    margin: 0;
+    transform: translateX(-50%);
+}
+
+.popup {
+    width: min(24rem, calc(100vw - 2rem));
+    margin: auto;
+    padding: 1.75rem;
+    border: 1px solid @accent;
+    border-radius: 1.25rem;
+    background: radial-gradient(ellipse at 50% 0%, @surface-glow, transparent 65%), @surface;
+    box-shadow: 0 0 4rem fade(@accent, 45%);
+    color: @text;
+    text-align: center;
+
+    &[open] { animation: handover-in 420ms @ease-spring; }
+    &::backdrop { background: @backdrop-shown; }
+
+    h2 { margin: 0.5rem 0; font-size: 1.5rem; font-weight: 700; }
+    p { color: @muted; line-height: 1.5; }
+
+    button {
+        width: 100%;
+        margin-top: 1.25rem;
+        padding: 0.8rem;
+        border-radius: 0.65rem;
+        background: @accent-deep;
+        color: @text;
+        font-weight: 600;
+        cursor: pointer;
+
+        &:hover { background: @accent; }
+        &:focus-visible { outline: 2px solid @accent-soft; outline-offset: -4px; }
+    }
+}
+
+.crown { display: block; overflow: visible; font-size: 2.6rem; line-height: 1.2; }
+
+@keyframes handover-in {
+    from { opacity: 0; transform: scale(0.8); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .popup[open] { animation: none; }
+}

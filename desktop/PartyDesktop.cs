@@ -3,26 +3,31 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 internal static class PartyDesktop
 {
     [STAThread]
-    private static void Main()
+    private static void Main(string[] arguments)
     {
+        var partyCode = JoinLink.FindCode(arguments);
         bool firstInstance;
         using (var instance = new Mutex(true, DesktopSettings.InstanceMutex, out firstInstance))
         {
             if (!firstInstance)
             {
-                ShowError("Stremio Party is already open.");
+                if (partyCode == null) ShowError("Stremio Party is already open.");
+                else HandOver(partyCode);
                 return;
             }
 
+            JoinLink.Register(Application.ExecutablePath);
             try
             {
-                Run();
+                Run(partyCode);
             }
             catch (IOException failure) { ShowError(failure.Message); }
             catch (UnauthorizedAccessException failure) { ShowError(failure.Message); }
@@ -31,7 +36,18 @@ internal static class PartyDesktop
         }
     }
 
-    private static void Run()
+    private static void HandOver(string partyCode)
+    {
+        const string failed = "Stremio Party is open but did not answer. Join with this code in Watch Party: ";
+        try
+        {
+            JoinLink.HandOver(partyCode);
+        }
+        catch (HttpRequestException) { ShowError(failed + partyCode); }
+        catch (TaskCanceledException) { ShowError(failed + partyCode); }
+    }
+
+    private static void Run(string partyCode)
     {
         var appDirectory = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, DesktopSettings.AppDirectory);
         if (!File.Exists(Path.Combine(appDirectory, DesktopSettings.IndexFile)))
@@ -69,7 +85,7 @@ internal static class PartyDesktop
             foreach (var process in running) process.Dispose();
         }
 
-        using (var server = new StaticAppServer(appDirectory, DesktopSettings.AppUri))
+        using (var server = new StaticAppServer(appDirectory, DesktopSettings.AppUri, partyCode))
         {
             server.Start();
             using (var player = Process.Start(new ProcessStartInfo(shellPath)

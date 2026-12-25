@@ -1,0 +1,57 @@
+// Copyright (C) 2017-2026 Smart code 203358507
+
+@import (reference) '../styles.less';
+
+.form {
+    width: 21rem;
+
+    button {
+        border: 1px solid transparent;
+        border-radius: 0.6rem;
+        background: @raised;
+        color: @text;
+        cursor: pointer;
+        transition: background 150ms, border-color 150ms;
+
+        &:hover:not(:disabled) { background: @raised-hover; }
+        &:focus-visible { outline: 2px solid @accent-soft; outline-offset: -2px; }
+        &:disabled { opacity: 0.45; cursor: default; }
+        &[aria-pressed='true'] { border-color: @accent-soft; background: fade(@accent, 28%); }
+    }
+
+    input {
+        flex: 1;
+        min-width: 0;
+        padding: 0.6rem 0.75rem;
+        border: 1px solid @line;
+        border-radius: 0.6rem;
+        background: @raised;
+        color: @text;
+
+        &:focus-visible { border-color: @accent; outline: none; }
+    }
+
+    small { flex: 1; color: @danger-text; font-size: 0.8rem; text-align: end; }
+
+    .send { padding: 0.6rem 1rem; background: @accent-deep; font-weight: 600; }
+}
+
+.row { display: flex; align-items: center; gap: 0.4rem; }
+
+.styles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.4rem; }
+
+// Each button hints at its style.
+.form .style { height: 2.6rem; font-size: 0.85rem; white-space: nowrap; }
+.title { font-weight: 300; letter-spacing: 0.22em; text-transform: uppercase; }
+.form .epic { color: #ffd98a; font-weight: 900; text-transform: uppercase; }
+.form .neon { color: #ff9df2; text-shadow: 0 0 6px #ff4fd8, 0 0 14px #ff4fd8; }
+.glitch { text-shadow: 2px 0 #ff3b6bcc, -2px 0 #35e6ffcc; font-weight: 700; }
+.typewriter { font-family: 'Courier New', monospace; }
+.form .crawl { color: #ffe066; font-weight: 700; transform: perspective(5rem) rotateX(22deg); }
+
+.seconds {
+    display: flex;
+    gap: 0.3rem;
+
+    button { padding: 0.35rem 0.7rem; font-size: 0.85rem; }
+}

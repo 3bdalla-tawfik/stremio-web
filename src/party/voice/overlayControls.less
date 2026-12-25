@@ -1,0 +1,144 @@
+// Copyright (C) 2017-2026 Smart code 203358507
+
+@import (reference) '../styles.less';
+
+// The party dialog styles every button and input, so these selectors need the extra weight.
+.controls.controls.controls {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+
+    small { color: @muted; font-size: 0.78rem; line-height: 1.4; }
+
+    .switch {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: @row-gap;
+        cursor: pointer;
+
+        input { .party-switch(); }
+    }
+
+    // A small player, with light and dark areas to judge the opacity.
+    .stage {
+        position: relative;
+        aspect-ratio: 16 / 8;
+        border: 1px solid @line-strong;
+        border-radius: 0.65rem;
+        background:
+            radial-gradient(circle at 72% 30%, #ffe2a8 0 7%, transparent 26%),
+            linear-gradient(180deg, transparent 58%, #0d1622 59%),
+            linear-gradient(120deg, #1c2b45, #6f86a0 55%, #d9b88b);
+        touch-action: none;
+    }
+
+    .area {
+        position: absolute;
+        inset: 0.7rem 0.7rem 1.3rem;
+        overflow: visible;
+    }
+
+    .seekBar {
+        position: absolute;
+        inset: auto 0.7rem 0.6rem;
+        height: 3px;
+        border-radius: 2px;
+        background: linear-gradient(90deg, @accent-soft 35%, #ffffff55 35%);
+    }
+
+    .spot {
+        position: absolute;
+        width: 1.1rem;
+        height: 1.1rem;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: radial-gradient(circle, #ffffffb3 0 3px, transparent 4px);
+        transform: translate(-50%, -50%);
+
+        &:hover { background: radial-gradient(circle, #ffffff 0 5px, transparent 6px); }
+        &[aria-pressed='true'] { background: radial-gradient(circle, @accent-soft 0 5px, transparent 6px); }
+    }
+
+    .box {
+        position: absolute;
+        width: max-content;
+        max-width: 100%;
+        padding: 0.2rem;
+        border-radius: 0.5rem;
+        overflow: visible;
+        outline: 1px dashed transparent;
+        cursor: grab;
+        transition: left 220ms @ease-out, top 220ms @ease-out, transform 220ms @ease-out, opacity 200ms, outline-color 150ms;
+
+        &:hover { outline-color: #ffffffb3; }
+
+        &.dragging {
+            outline-color: @accent-soft;
+            cursor: grabbing;
+            transition: none;
+        }
+
+        &.hidden { opacity: 0.3; }
+    }
+
+    .field {
+        display: flex;
+        align-items: center;
+        gap: @row-gap;
+
+        > span { flex: none; width: 4.6rem; color: @muted; font-size: 0.85rem; }
+        output { flex: none; width: 2.8rem; font-size: 0.85rem; font-variant-numeric: tabular-nums; text-align: right; }
+    }
+
+    .segments {
+        display: flex;
+        flex: 1;
+        gap: 2px;
+        padding: 2px;
+        border-radius: 0.6rem;
+        background: #00000040;
+
+        button {
+            flex: 1;
+            padding: 0.35rem 0.4rem;
+            border: 0;
+            border-radius: 0.5rem;
+            background: transparent;
+            color: @muted;
+            font-size: 0.8rem;
+
+            &:hover { background: #ffffff12; color: @text; }
+            &[aria-pressed='true'] { background: @accent-deep; color: @text; }
+        }
+    }
+
+    input[type='range'] {
+        flex: 1;
+        width: auto;
+        height: 1.4rem;
+        padding: 0;
+        border: 0;
+        background: linear-gradient(90deg, @accent-soft var(--filled), #ffffff26 var(--filled)) center / 100% 0.3rem no-repeat;
+        cursor: pointer;
+
+        &::-webkit-slider-thumb {
+            appearance: none;
+            width: 1rem;
+            height: 1rem;
+            border-radius: 50%;
+            background: @text;
+            box-shadow: 0 1px 4px #00000080;
+            transition: transform 150ms @ease-spring;
+        }
+
+        &:hover::-webkit-slider-thumb { transform: scale(1.15); }
+        &:focus { box-shadow: none; }
+        &:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px @accent; }
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .controls.controls.controls .box { transition: none; }
+}

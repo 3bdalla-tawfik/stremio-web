@@ -22,6 +22,18 @@ internal static class DesktopSettings
     internal const string VoiceStateKey = "state";
     internal const string VoiceOthersKey = "others";
     internal const string VoiceSelfKey = "self";
+    internal const string VoicePeopleKey = "people";
+    internal const string PersonIdKey = "id";
+    internal const string PersonNameKey = "name";
+    internal const string PersonAvatarKey = "avatar";
+    internal const string PersonSpeakingKey = "speaking";
+    // Must match JOIN_LINK in src/party/discord/model.ts.
+    internal const string JoinPath = "/stremio-party/join";
+    internal const string JoinCodeKey = "code";
+    // Must match hosting/join.js.
+    internal const string LinkScheme = "stremio-party";
+    internal const int PartyCodeLength = 8;
+    internal const string PartyCodePattern = "[2-9A-HJ-NP-Z]{8}";
     // Public identifiers of the Discord app. The redirect must also be registered there.
     internal const string DiscordClientId = "1585783839714967787";
     internal const string DiscordRedirect = "http://127.0.0.1";

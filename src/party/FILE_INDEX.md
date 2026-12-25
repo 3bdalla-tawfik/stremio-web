@@ -3,23 +3,41 @@
 - `model.ts` — `nextPlayback`, `pointAt`, and `positionAt` model shared playback on the Firebase clock. `getPartyMedia` extracts eligible movie and episode identifiers.
 - `model.ts` — `playbackReady` and `guestPlaybackAction` keep room controls out of native startup and use seeks for guest catch-up.
 - `firebaseRoom.ts` — `getRoomClient` connects to Firestore or local emulators. `watch` observes room and member snapshots and renews presence. `share` and `publish` guard title and playback revisions in transactions.
-- `PartyProvider.tsx` — `PartyProvider` shares the host’s active title and routes guests to its local stream picker. The dialog handles room creation, member names, grants, and rejoining. `subtitle` drives the header's live status line; member rows render an initial avatar and presence dot.
-- `styles.less` — dialog open/close uses `@starting-style` with `allow-discrete` transitions (also covers Esc); `.party-stagger` delays direct children and member rows; `prefers-reduced-motion` disables all motion. Permission checkboxes keep the native checkmark inside chips.
+- `PartyProvider.tsx` — `PartyProvider` shares the host’s active title and routes guests to its local stream picker. `roomPanel`, `startPanel`, `discordPanel`, and `mePanel` are the contents of the dialog's tabs. The effect around `knownHost` reacts to a new host: it keeps their open page from replacing the title, and shows the popup.
+- `styles.less` — variables and mixins that the other party styles reference, and the dialog frame. Open/close uses `@starting-style` with `allow-discrete` transitions (also covers Esc); `.party-switch` draws checkboxes as switches; `prefers-reduced-motion` disables all motion.
+- `MemberList.tsx` — member rows with presence, grants, handover, and kick. `Tabs.tsx` and `Section.tsx` structure the dialog.
+- `Handover.tsx` — `HostGone` offers to take over from a silent host; `NewHostPopup` tells the new host.
+- `ReadyCheck.tsx` — question, who is missing, and the 3-2-1 countdown over the player. `usePartyPlayback` starts the check instead of playing.
+- `text/TextPicker.tsx` — sends a text from the player's control bar.
+- `update/model.ts` — `findUpdate` reads the published version from the ZIP's metadata in Firebase Storage; `useUpdate.ts` checks on a timer.
+- `voice/useOverlayDrag.ts` — dragging shared by the overlay and its preview; `OverlayControls.tsx` is the small live player in the settings.
 - `localPartySettings.ts` — `rememberParty` retains the five most recent distinct codes and `markPartyUnavailable` records closed or inaccessible rooms on this device.
 - `model.ts` — `REACTION` holds presets, cooldown, freshness, and burst timing; `validReaction` accepts exactly one emoji grapheme.
 - `PartyProvider.tsx` — `announceReactions` (inside the watch effect) turns new member `reaction` timestamps into bursts, skipping own and stale ones; `react` plays the burst locally and writes it with a client cooldown.
-- `ReactionPicker.tsx` — control-bar smiley button with preset emojis and a custom single-emoji input.
+- `ReactionPicker.tsx` — control-bar smiley button with recently used emojis, presets, and a custom single-emoji input; `send` reacts and remembers the emoji.
 - `ReactionBursts.tsx` — `PARTICLES` randomizes size, delay, fall, sway, and spin; each burst removes itself after `REACTION.durationMs`. Toasts name the sender.
 - `reactions.less` — picker popover, falling-emoji keyframes, sender toasts; reduced motion hides particles and keeps a fading toast. The app hides overflow on every element, so `.picker` and the control bar's `.control-bar-buttons-container` set `overflow: visible` for the popover.
 - `PartyButton.tsx` — opens the party dialog from every navigation bar style (horizontal, floating, player).
 - `photo.ts` — `preparePhoto` re-encodes a picked image until it fits one Firestore document; `PHOTO` holds the limits that `firestore.rules` repeats.
-- `MemberPhoto.tsx` — `MemberAvatar` (photo or initial), `PhotoControls` (own row), and `PhotoViewer` (enlarged photo dialog).
-- `snow/model.ts` — pure shared-snow rules. `depthAt`, `plough`, and `scoop` handle the snow on the bar; `ballPosition` and `snowmanPose` derive motion from the party clock; `toss`, `findHit`, and `knock` handle sideways throws and hits; `findSupport` stacks balls; `claimSlot` reuses ball documents; `readBall` and `readColumns` sanitize room data.
-- `snow/scene.ts` — `createSnowScene` runs the canvas: pointer gestures (`grab`, `drag`, `release`), hit testing that leaves the seek bar usable, throttled sends (`SEND`), easing of other people's held balls and snow, `checkShots` for this device's tosses, and `tagsFor` for the names on balls others move.
+- `MemberPhoto.tsx` — `MemberAvatar` (photo or initial), `PhotoControls` (own profile), and `PhotoViewer` (enlarged photo dialog).
+- `snow/model.ts` — pure snow rules. `isWinter` decides when snow appears; `depthAt`, `plough`, and `scoop` handle the snow on the bar; `ballPosition` and `snowmanPose` derive motion from time; `toss`, `findHit`, and `knock` handle sideways throws and hits; `findSupport` stacks balls; `claimSlot` reuses ball slots.
+- `snow/scene.ts` — `createSnowScene` runs the canvas: pointer gestures (`grab`, `drag`, `release`), hit testing that leaves the seek bar usable, easing of pushed snow, and `checkShots` for tosses.
 - `snow/draw.ts` — `drawScene` paints flakes, snow, balls, snowmen, and splats in world units.
-- `snow/SnowLayer.tsx` — connects one scene to the player and the party. Outside a party the scene stays local.
+- `snow/SnowLayer.tsx` — connects one local scene to the player in winter.
+- `model.ts` — `heartbeatDue`, `hostOnline`, and `guestOnline` hold the presence timing; `pausedForTalk` and `resumeNotice` explain pauses.
+- `PlaybackNotice.tsx` — shows who paused or who is talking, and toasts when the movie starts again.
+- `text/model.ts` — texts sent with `/text`: styles, `TIMING` per style, `splitText` into moving pieces, and `pieceDelays` for In and Out.
+- `text/CinematicText.tsx` — shows each new text once in the player, then removes it.
+- `text/text.less` — one block per style. Every piece runs an In and an Out animation; `crawl` moves the whole block instead. Reduced motion only fades.
 - `voice/model.ts` — `VOICE` holds timings and choices; `followConversation` decides when talk pauses or resumes the party; `parseVoiceSettings` and `parseVoiceStatus` validate stored and launcher data.
 - `voice/useDiscordConnection.ts` — follows the launcher's Discord connection for the dialog and stops where there is no launcher.
-- `voice/useVoiceControl.ts` — polls the launcher during a party, lowers the volume, and publishes talk pauses on the host's PC.
+- `voice/voiceFeed.ts` — `followVoice` polls the launcher once for all listeners.
+- `voice/overlayModel.ts` — overlay settings, positions, and `visiblePeople`, which decides who shows and when it hides.
+- `voice/VoiceOverlay.tsx` — the draggable overlay in the player; `VoicePeople.tsx` draws the list, also for the preview in `OverlayControls.tsx`.
+- `voice/DiscordPanel.tsx` — Discord connection box in the dialog, around `VoiceControls` and `OverlayControls`.
+- `voice/useVoiceControl.ts` — follows talk during a party, lowers the volume, and publishes talk pauses on the host's PC.
 - `voice/useVoiceVolume.ts` — fades the player volume. Setting the volume unmutes the player, so it waits while muted.
+- `discord/model.ts` — names shared with the bot functions, and `BOT_PROBLEM`, the texts for problems the person can fix.
+- `discord/ServerPanel.tsx` — connects a Discord server and shares the party; `PartyProvider.postParty` creates a party first when needed.
+- `discord/useJoinLink.ts` — takes a party code from the launcher; `PartyProvider.openLinkedParty` decides what to do with it.
 - `usePartyPlayback.ts` — `usePartyPlayback` applies scheduled commands, corrects drift, and handles host and guest buffering.

@@ -1,0 +1,51 @@
+// Copyright (C) 2017-2026 Smart code 203358507
+
+@import (reference) '../styles.less';
+
+.notice {
+    position: fixed;
+    right: 1.5rem;
+    bottom: 1.5rem;
+    z-index: 80;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    width: min(21rem, calc(100vw - 3rem));
+    padding: 1rem 1.2rem;
+    border: 1px solid @line-strong;
+    border-radius: 1rem;
+    background: @surface;
+    box-shadow: 0 0.75rem 2.5rem #090510aa;
+    color: @text;
+
+    strong { font-weight: 700; }
+    p { color: @muted; font-size: 0.85rem; line-height: 1.45; }
+}
+
+.actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-top: 0.4rem;
+
+    button {
+        padding: 0.5rem 0.9rem;
+        border-radius: 0.6rem;
+        color: @muted;
+        cursor: pointer;
+
+        &:hover { background: #ffffff12; }
+        &:focus-visible { outline: 2px solid @accent-soft; outline-offset: -2px; }
+    }
+}
+
+.download {
+    padding: 0.5rem 0.9rem;
+    border-radius: 0.6rem;
+    background: @accent-deep;
+    color: @text;
+    font-weight: 600;
+
+    &:hover { background: @accent; }
+    &:focus-visible { outline: 2px solid @accent-soft; outline-offset: -2px; }
+}

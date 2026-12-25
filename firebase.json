@@ -1,8 +1,27 @@
 {
     "firestore": { "rules": "firestore.rules" },
+    "storage": { "rules": "storage.rules" },
+    "functions": {
+        "source": "functions",
+        "runtime": "nodejs22",
+        "ignore": ["node_modules", ".git", "*.log", ".secret.local", ".env.local"]
+    },
+    "hosting": {
+        "public": "hosting",
+        "cleanUrls": true,
+        "headers": [{
+            "source": "**",
+            "headers": [
+                { "key": "Content-Security-Policy", "value": "default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" },
+                { "key": "Referrer-Policy", "value": "no-referrer" },
+                { "key": "X-Content-Type-Options", "value": "nosniff" }
+            ]
+        }]
+    },
     "emulators": {
         "auth": { "host": "127.0.0.1", "port": 9099 },
         "firestore": { "host": "127.0.0.1", "port": 8081 },
+        "functions": { "host": "127.0.0.1", "port": 5001 },
         "ui": { "enabled": false }
     }
 }

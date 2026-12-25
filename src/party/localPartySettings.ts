@@ -1,6 +1,9 @@
-import { PARTY, validCode } from './model';
+import { PARTY, REACTION, addRecentEmoji, parseRecentEmojis, validCode } from './model';
 import { logPartyFailure } from './firebaseRoom';
+import { BOT } from './discord/model';
+import { PHOTO, validPhoto } from './photo';
 import { VOICE, parseVoiceSettings, type VoiceSettings } from './voice/model';
+import { OVERLAY, parseOverlaySettings, type OverlaySettings } from './voice/overlayModel';
 
 export type RecentParty = { code: string; createdAt: number; unavailable: boolean };
 
@@ -16,8 +19,10 @@ function read(key: string) {
 function save(key: string, value: string) {
     try {
         window.localStorage.setItem(key, value);
+        return true;
     } catch (failure) {
         logPartyFailure('save local party settings', failure);
+        return false;
     }
 }
 
@@ -53,13 +58,53 @@ export function savePartyName(name: string) {
     save(PARTY.nameStorage, name);
 }
 
-export function getVoiceSettings() {
+const ON = '1';
+
+// Whether this person asks everyone to be ready when they host. Off until they choose it.
+export const getReadyChecks = () => read(PARTY.readyChecksStorage) === ON;
+
+export function saveReadyChecks(enabled: boolean) {
+    save(PARTY.readyChecksStorage, enabled ? ON : '');
+}
+
+// The person's photo for every party, or null.
+export function getPartyPhoto() {
+    const image = read(PHOTO.storage);
+    return validPhoto(image) ? image : null;
+}
+
+// Returns whether the change will last.
+export const savePartyPhoto = (image: string | null) => save(PHOTO.storage, image ?? '');
+
+// The Discord server this app posts to, or null.
+export const getDiscordServer = () => read(BOT.serverStorage)?.slice(0, BOT.maxServerLength) || null;
+
+export function saveDiscordServer(server: string | null) {
+    save(BOT.serverStorage, server ?? '');
+}
+
+function readJson(key: string): unknown {
     try {
-        return parseVoiceSettings(JSON.parse(read(VOICE.storage) ?? 'null'));
+        return JSON.parse(read(key) ?? 'null');
     } catch (failure) {
-        logPartyFailure('read voice settings', failure);
-        return parseVoiceSettings(null);
+        logPartyFailure(`read ${key}`, failure);
+        return null;
     }
+}
+
+export const getRecentEmojis = () => parseRecentEmojis(readJson(REACTION.recentStorage));
+
+export function rememberEmoji(emoji: string) {
+    const recent = addRecentEmoji(getRecentEmojis(), emoji);
+    save(REACTION.recentStorage, JSON.stringify(recent));
+    return recent;
+}
+
+export const getVoiceSettings =() => parseVoiceSettings(readJson(VOICE.storage));
+export const getOverlaySettings = () => parseOverlaySettings(readJson(OVERLAY.storage));
+
+export function saveOverlaySettings(settings: OverlaySettings) {
+    save(OVERLAY.storage, JSON.stringify(settings));
 }
 
 export function saveVoiceSettings(settings: VoiceSettings) {

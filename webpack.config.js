@@ -17,6 +17,7 @@ const packageJson = require('./package.json');
 const COMMIT_HASH = execSync('git rev-parse HEAD').toString().trim();
 const DESKTOP_BUILD = process.env.PARTY_DESKTOP_BUILD === '1';
 const ASSET_PATH = DESKTOP_BUILD ? randomBytes(20).toString('hex') : COMMIT_HASH;
+const PARTY_VERSION_FILE = path.join(__dirname, 'desktop', 'version.txt');
 const THEME_ASSETS = path.join(path.dirname(require.resolve('@stremio/themes')), 'assets');
 
 const THREAD_LOADER = {
@@ -235,6 +236,8 @@ module.exports = (env, argv) => ({
             PARTY_FIREBASE_CONFIG: null,
             PARTY_FIREBASE_EMULATOR: null,
             ...env,
+            // Only the Windows app can be replaced by a newer ZIP.
+            PARTY_VERSION: DESKTOP_BUILD ? fs.readFileSync(PARTY_VERSION_FILE, 'utf8').trim() : null,
             SERVICE_WORKER_DISABLED: DESKTOP_BUILD,
             DEBUG: argv.mode !== 'production',
             VERSION: packageJson.version,
@@ -280,6 +283,8 @@ module.exports = (env, argv) => ({
                 { from: 'assets/screenshots/*.webp', to: 'screenshots/[name][ext]' },
                 { from: '.well-known', to: '.well-known' },
                 { from: 'manifest.json', to: 'manifest.json' },
+                // desktop/publish.ps1 reads the version from the ZIP.
+                ...(DESKTOP_BUILD ? [{ from: PARTY_VERSION_FILE, to: 'version.txt' }] : []),
             ]
         }),
         new MiniCssExtractPlugin({

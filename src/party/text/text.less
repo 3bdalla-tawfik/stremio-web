@@ -1,0 +1,311 @@
+// Copyright (C) 2017-2026 Smart code 203358507
+
+@import (reference) '../styles.less';
+
+@serif: 'Cinzel', 'Trajan Pro', 'Palatino Linotype', Georgia, serif;
+@heavy: 'Impact', 'Haettenschweiler', 'Arial Narrow Bold', sans-serif;
+@mono: 'Consolas', 'Courier New', monospace;
+@emoji-font: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji';
+
+@gold: linear-gradient(180deg, #fff6d0 8%, #f3c65a 42%, #a86a12 58%, #ffe39a 92%);
+@neon: #ff4fd8;
+@neon-deep: #9b2cff;
+@glitch-red: #ff2a4d;
+@glitch-cyan: #1ff4ff;
+@crawl: #ffd84a;
+
+// Never intercepts input.
+.overlay {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.spoken {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.scene {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 0 6vw;
+
+    // Darkens the middle of the picture, so the text stays readable on bright scenes.
+    &::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(ellipse at center, #000000b8 0%, #00000070 45%, transparent 78%);
+        animation: text-fade var(--duration) linear both;
+    }
+}
+
+// The app hides overflow on every element, which would cut off glows and moving letters.
+.block, .text, .word, .piece, .sender { overflow: visible; }
+
+.block {
+    position: relative;
+    max-width: 100%;
+    text-align: center;
+}
+
+.text {
+    margin: 0;
+    color: #ffffff;
+    font-size: var(--size);
+    font-weight: 700;
+    line-height: 1.25;
+    text-align: center;
+    text-shadow: 0 0.04em 0.25em #000000cc;
+}
+
+// The app gives every element its own font size, so letters must take the size of the text.
+.word, .piece {
+    display: inline-block;
+    font-size: inherit;
+}
+
+.word { max-width: 100%; }
+
+.piece {
+    position: relative;
+    white-space: pre;
+    animation-fill-mode: both, forwards;
+}
+
+.piece.emoji { font-family: @emoji-font, sans-serif; }
+
+.sender {
+    margin: 0.9rem 0 0;
+    color: #ffffffd9;
+    font-size: 1.3rem;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-shadow: 0 0 0.6rem #000000;
+    animation: text-sender var(--duration) ease-out both;
+}
+
+// Letters spread out of the middle of each word while the picture slowly moves closer.
+.title {
+    .block { animation: text-zoom var(--duration) linear both; }
+
+    .text {
+        font-family: @serif;
+        font-weight: 500;
+        text-transform: uppercase;
+        word-spacing: 0.3em;
+    }
+
+    .piece {
+        margin: 0 0.05em;
+        animation-name: text-title-in, text-title-out;
+        animation-timing-function: @ease-out, ease-in;
+    }
+}
+
+// Letters slam in from the front, then light runs along the gold.
+.epic {
+    .text {
+        font-family: @heavy;
+        font-weight: 400;
+        letter-spacing: 0.02em;
+        text-shadow: none;
+        text-transform: uppercase;
+    }
+
+    .piece {
+        // Room for letters that reach below the line. The gradient is cut to the box.
+        padding: 0.05em 0.02em 0.12em;
+        filter: drop-shadow(0 0.04em 0.05em #000000);
+        animation-name: text-epic-in, text-epic-out;
+        animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1), ease-in;
+
+        &:not(.emoji) {
+            background: @gold;
+            background-clip: text;
+            color: transparent;
+        }
+    }
+}
+
+.neon {
+    .text {
+        color: #fff2fd;
+        font-weight: 600;
+        text-shadow: 0 0 0.05em #ffffff, 0 0 0.18em @neon, 0 0 0.4em @neon, 0 0 0.9em @neon-deep;
+    }
+
+    .piece {
+        animation-name: text-neon-in, text-neon-out;
+        animation-timing-function: linear, linear;
+    }
+}
+
+.glitch {
+    .block { animation: text-glitch-shake 1.1s steps(1, end) infinite; }
+
+    .text {
+        font-family: @mono;
+        text-transform: uppercase;
+        text-shadow: -0.045em 0 @glitch-red, 0.045em 0 @glitch-cyan;
+        animation: text-glitch-split 0.7s steps(1, end) infinite;
+    }
+
+    .piece {
+        animation-name: text-glitch-in, text-glitch-out;
+        animation-timing-function: steps(1, end), steps(1, end);
+    }
+}
+
+.typewriter {
+    .text { font-family: @mono; font-weight: 500; }
+
+    .piece {
+        animation-name: text-appear, text-vanish;
+        animation-timing-function: linear, linear;
+    }
+
+    // The cursor waits after the last letter.
+    .word:last-child .piece:last-child::after {
+        content: '';
+        position: absolute;
+        inset-block: 0.15em;
+        inset-inline-start: calc(100% + 0.08em);
+        width: 0.08em;
+        background: currentColor;
+        animation: text-cursor 700ms steps(1, end) infinite;
+    }
+}
+
+.crawl {
+    perspective: 60vh;
+    perspective-origin: 50% 40%;
+
+    .block { animation: text-crawl var(--duration) linear both; }
+
+    .text { color: @crawl; }
+
+    .sender { color: @crawl; animation: none; }
+
+    .piece { animation: none; }
+}
+
+@keyframes text-fade {
+    0%, 100% { opacity: 0; }
+    15%, 82% { opacity: 1; }
+}
+
+@keyframes text-sender {
+    0%, 22% { opacity: 0; transform: translateY(0.6rem); }
+    38%, 80% { opacity: 1; transform: none; }
+    92%, 100% { opacity: 0; transform: none; }
+}
+
+@keyframes text-zoom {
+    from { transform: scale(1); }
+    to { transform: scale(1.08); }
+}
+
+@keyframes text-title-in {
+    from { opacity: 0; filter: blur(0.25em); transform: translateX(~"calc(var(--offset) * -0.45em)"); }
+    to { opacity: 1; filter: blur(0); transform: none; }
+}
+
+@keyframes text-title-out {
+    from { opacity: 1; filter: blur(0); transform: none; }
+    to { opacity: 0; filter: blur(0.3em); transform: translateX(~"calc(var(--offset) * 0.3em)"); }
+}
+
+@keyframes text-epic-in {
+    0% { opacity: 0; transform: scale(3.2); filter: brightness(1) drop-shadow(0 0.04em 0.05em #000000); }
+    45% { opacity: 1; transform: scale(0.96); filter: brightness(1) drop-shadow(0 0.04em 0.05em #000000); }
+    55% { transform: none; }
+    75% { filter: brightness(1.9) drop-shadow(0 0 0.2em #ffd36b); }
+    100% { opacity: 1; transform: none; filter: brightness(1) drop-shadow(0 0.04em 0.05em #000000); }
+}
+
+@keyframes text-epic-out {
+    from { opacity: 1; transform: none; }
+    to { opacity: 0; transform: scale(0.6) translateY(0.3em); }
+}
+
+@keyframes text-neon-in {
+    0%, 12%, 24%, 46% { opacity: 0; }
+    14%, 22%, 48% { opacity: 0.9; }
+    50%, 58% { opacity: 0.25; }
+    64%, 100% { opacity: 1; }
+}
+
+@keyframes text-neon-out {
+    0%, 30%, 55% { opacity: 1; }
+    20%, 45% { opacity: 0.2; }
+    70%, 100% { opacity: 0; }
+}
+
+@keyframes text-glitch-in {
+    0% { opacity: 0; transform: translate(-0.5em, 0.1em) skewX(40deg); }
+    25% { opacity: 1; transform: translate(0.35em, -0.2em) skewX(-30deg); }
+    50% { opacity: 0.4; transform: translate(-0.2em, 0.25em) scaleY(1.8); }
+    75% { opacity: 1; transform: translate(0.08em, 0) skewX(12deg); }
+    100% { opacity: 1; transform: none; }
+}
+
+@keyframes text-glitch-out {
+    0% { opacity: 1; transform: none; }
+    25% { opacity: 0.5; transform: translate(0.3em, -0.1em) skewX(-35deg); }
+    50% { opacity: 1; transform: translate(-0.4em, 0.15em) scaleY(0.3); }
+    75% { opacity: 0.6; transform: translate(0.6em, 0) scaleY(0.08); }
+    100% { opacity: 0; transform: none; }
+}
+
+@keyframes text-glitch-split {
+    0%, 60%, 100% { text-shadow: -0.045em 0 @glitch-red, 0.045em 0 @glitch-cyan; }
+    20% { text-shadow: 0.09em 0.02em @glitch-red, -0.07em -0.02em @glitch-cyan; }
+    40% { text-shadow: -0.02em -0.03em @glitch-red, 0.03em 0.03em @glitch-cyan; }
+    80% { text-shadow: -0.12em 0 @glitch-red, 0.1em 0.02em @glitch-cyan; }
+}
+
+@keyframes text-glitch-shake {
+    0%, 12%, 55%, 66%, 100% { transform: none; }
+    6% { transform: translate(0.4rem, -0.2rem); }
+    50% { transform: translate(-0.5rem, 0.1rem) skewX(4deg); }
+    60% { transform: translate(0.3rem, 0.2rem) skewX(-3deg); }
+}
+
+@keyframes text-appear {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes text-vanish {
+    from { opacity: 1; }
+    to { opacity: 0; }
+}
+
+@keyframes text-cursor {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0; }
+}
+
+@keyframes text-crawl {
+    0% { opacity: 0; transform: rotateX(38deg) translateY(45vh); }
+    18% { opacity: 1; }
+    72% { opacity: 1; }
+    100% { opacity: 0; transform: rotateX(38deg) translateY(-45vh); }
+}
+
+// Without motion, the text only fades in and out.
+@media (prefers-reduced-motion: reduce) {
+    .scene .block { animation: text-fade var(--duration) linear both; }
+
+    .scene .text, .scene .sender, .scene .piece { animation: none; }
+
+    .scene .piece::after { display: none; }
+}

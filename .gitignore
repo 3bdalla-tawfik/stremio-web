@@ -7,5 +7,10 @@
 /database-debug.log
 /firestore-debug.log
 /.stremio-party.firebase.local.json
+/.firebase
+/functions/node_modules
+/functions/.secret.local
+/functions/.env*
+/functions/*.log
 .DS_Store
 .prettierignore

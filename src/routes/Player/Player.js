@@ -10,10 +10,15 @@ const { default: useRouteFocused, useRouteActive } = require('stremio/common/use
 const useLiveRef = require('stremio/common/useLiveRef');
 const { default: useDownloads } = require('stremio/common/useDownloads');
 const { default: useOnline } = require('stremio/common/useOnline');
-const { STATUS, getPartyMedia } = require('stremio/party/model');
+const { getPartyMedia } = require('stremio/party/model');
+const { default: PlaybackNotice } = require('stremio/party/PlaybackNotice');
+const { default: ReadyCheck } = require('stremio/party/ReadyCheck');
+const { default: CinematicText } = require('stremio/party/text/CinematicText');
 const { default: usePartyPlayback } = require('stremio/party/usePartyPlayback');
 const { default: SnowLayer } = require('stremio/party/snow/SnowLayer');
+const { default: VoiceOverlay } = require('stremio/party/voice/VoiceOverlay');
 const { default: useVoiceControl } = require('stremio/party/voice/useVoiceControl');
+const { default: useWatchRecorder } = require('stremio/watchStats/useWatchRecorder');
 const { useCore } = require('stremio/core');
 const { useServices, useGamepad } = require('stremio/services');
 const { useContentGamepadNavigation } = require('stremio/services/GamepadNavigation');
@@ -41,6 +46,7 @@ const usePlayer = require('./usePlayer');
 const { default: usePlayerLandscapeLock } = require('./usePlayerLandscapeLock');
 const { default: usePlayOnDevice } = require('./usePlayOnDevice');
 const { default: useCastDevice } = require('./useCastDevice');
+const { default: useActivationClick } = require('./useActivationClick');
 const { default: useKeyboardSeek } = require('./useKeyboardSeek');
 const { default: usePlaybackSpeedHold } = require('./usePlaybackSpeedHold');
 const { default: useStatistics } = require('./useStatistics');
@@ -61,6 +67,8 @@ const screenSizes = require('stremio/common/screen-sizes.less');
 
 const GAMEPAD_HANDLER_ID = 'player';
 
+// The Windows default. A shorter wait turns the first half of a slow double-click into play or pause.
+const DOUBLE_CLICK_MS = 500;
 const CAST_DEVICES_REFRESH_INTERVAL = 5000;
 const TORRENT_METADATA_TIMEOUT_MS = 5000;
 
@@ -147,6 +155,7 @@ const Player = () => {
     const livePlayback = isEpg || video.state.live !== null;
     const partyMedia = React.useMemo(() => !livePlayback && !casting ? getPartyMedia(type, id, videoId) : null, [type, id, videoId, livePlayback, casting]);
     const partyPlayback = usePartyPlayback(video, partyMedia, routeActive);
+    useWatchRecorder(video.state, partyMedia, partyPlayback.active);
     const partyPlaybackRef = useLiveRef(partyPlayback);
     const { volume, setVolume } = useVoiceControl(video, partyPlayback);
     const paused = partyPlayback.paused;
@@ -290,6 +299,7 @@ const Player = () => {
         isActive: isPlaybackSpeedHoldActive,
         consumeClick: consumePlaybackSpeedHoldClick,
     } = usePlaybackSpeedHold(routeFocused && !menusOpen && !partyPlayback.active, video.state.stream, video.state.playbackSpeed, video.setPlaybackSpeed);
+    const isActivationClick = useActivationClick();
     const detailsHold = React.useRef(null);
     const controlBarRef = React.useRef(null);
     const seekTrackRef = React.useRef(null);
@@ -367,7 +377,7 @@ const Player = () => {
         video.setPaused(false);
     }, []);
 
-    const onPlayRequestedDebounced = React.useCallback(debounce(onPlayRequested, 200), []);
+    const onPlayRequestedDebounced = React.useCallback(debounce(onPlayRequested, DOUBLE_CLICK_MS), []);
 
     const onPauseRequested = React.useCallback(() => {
         if (partyPlaybackRef.current.active) {
@@ -377,7 +387,7 @@ const Player = () => {
         video.setPaused(true);
     }, []);
 
-    const onPauseRequestedDebounced = React.useCallback(debounce(onPauseRequested, 200), []);
+    const onPauseRequestedDebounced = React.useCallback(debounce(onPauseRequested, DOUBLE_CLICK_MS), []);
     const onMuteRequested = React.useCallback(() => {
         video.setMuted(true);
     }, []);
@@ -517,14 +527,14 @@ const Player = () => {
     }, [player.nextVideo, isEpg, handleNextVideoNavigation, profile.settings, cancelKeyboardSeek, nextVideo]);
 
     const onVideoClick = React.useCallback(() => {
-        if (paused !== null && !consumePlaybackSpeedHoldClick()) {
+        if (paused !== null && !consumePlaybackSpeedHoldClick() && !isActivationClick()) {
             if (paused) {
                 onPlayRequestedDebounced();
             } else {
                 onPauseRequestedDebounced();
             }
         }
-    }, [paused, consumePlaybackSpeedHoldClick, onPlayRequestedDebounced, onPauseRequestedDebounced]);
+    }, [paused, consumePlaybackSpeedHoldClick, isActivationClick, onPlayRequestedDebounced, onPauseRequestedDebounced]);
 
     const onVideoDoubleClick = React.useCallback(() => {
         onPlayRequestedDebounced.cancel();
@@ -830,13 +840,6 @@ const Player = () => {
             }
         };
     }, []);
-
-    React.useEffect(() => {
-        if (partyPlayback.pausedForTalk) {
-            const [key, defaultValue] = STATUS.talking;
-            toast.show({ type: 'info', title: t(key, { defaultValue }), timeout: 3000 });
-        }
-    }, [partyPlayback.pausedForTalk]);
 
     React.useEffect(() => {
         if (!partyPlayback.active && settings.pauseOnMinimize && (platform.shell.state.windowClosed || platform.shell.state.windowHidden)) {
@@ -1320,6 +1323,10 @@ const Player = () => {
                 interactive={!menusOpen}
                 onHold={keepControlsVisible}
             />
+            {partyPlayback.active && <PlaybackNotice />}
+            {partyPlayback.active && pip.window === null && <CinematicText />}
+            {partyPlayback.active && pip.window === null && <ReadyCheck onStart={onPlayRequested} />}
+            {pip.window === null && <VoiceOverlay movable={!overlayHidden && !menusOpen} />}
             <Indicator
                 className={classnames(styles['layer'], styles['indicator-layer'])}
                 videoState={video.state}

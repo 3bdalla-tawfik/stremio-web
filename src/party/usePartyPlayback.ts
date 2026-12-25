@@ -1,7 +1,11 @@
 import { useCallback, useEffect } from 'react';
+import backgroundInterval from 'stremio/common/backgroundInterval';
 import useLiveRef from 'stremio/common/useLiveRef';
 import { useParty } from './PartyProvider';
-import { COMMAND, PARTY, STATUS, guestPlaybackAction, memberOnline, playbackReady, pointAt, positionAt, sameMedia, type Media, type PlaybackState } from './model';
+import {
+    COMMAND, PARTY, STATUS, guestPlaybackAction, hostOnline, needsReadyCheck, notReady, openReadyCheck, pausedForTalk as isPausedForTalk,
+    playbackOn, playbackReady, pointAt, positionAt, sameMedia, type Media, type PlaybackState,
+} from './model';
 
 type Video = {
     state: PlaybackState & {
@@ -58,7 +62,7 @@ export default function usePartyPlayback(video: Video, media: Media | null, focu
                 return;
             }
             const { time, duration } = state;
-            if (!current.connected || (!current.isHost && !memberOnline(current.members[host], now))) {
+            if (!current.connected || (!current.isHost && !hostOnline(current.members[host], now, current.room.hostSince))) {
                 if (state.paused === false) player.setPaused(true);
                 waitingForBuffer = true;
                 readySince = null;
@@ -67,14 +71,14 @@ export default function usePartyPlayback(video: Video, media: Media | null, focu
                 return;
             }
             lastPosition = time;
-            if (hostWasOffline && (playback.target.playing || playback.autoResume)) {
+            if (hostWasOffline && current.isHost && playbackOn(playback)) {
                 if (current.publish({ kind: 'hold', position: time })) hostWasOffline = false;
                 return;
             }
             hostWasOffline = false;
 
             const point = pointAt(playback, now);
-            const pausedStatus = playback.kind === COMMAND.talk ? STATUS.talking : STATUS.paused;
+            const pausedStatus = isPausedForTalk(playback) ? STATUS.talking : STATUS.paused;
             const position = Math.min(duration, positionAt(point, now));
             const drift = position - time;
             const distance = Math.abs(drift);
@@ -91,6 +95,8 @@ export default function usePartyPlayback(video: Video, media: Media | null, focu
                 }
                 if (action.paused === false) player.setPaused(false);
                 setStatus(action.status === STATUS.paused ? pausedStatus : action.status);
+                // A guest who plays already can become the host without buffering again.
+                waitingForBuffer = action.status !== STATUS.synced;
                 return;
             }
 
@@ -108,10 +114,23 @@ export default function usePartyPlayback(video: Video, media: Media | null, focu
                     setStatus(STATUS.syncing);
                     return;
                 }
+                const check = openReadyCheck(current.room);
+                if (check) {
+                    setStatus(canResume ? STATUS.waitingReady : STATUS.buffering);
+                    if (canResume && distance <= PARTY.softDriftMs && notReady(current.members, host, check, now).length === 0) {
+                        current.publish({ kind: COMMAND.play, position, countdown: true });
+                    }
+                    return;
+                }
                 const newTitle = current.room.mediaRevision > 0 && playback.kind === COMMAND.initial;
                 if ((newTitle || playback.autoResume) && !playback.target.playing && now >= playback.target.at) {
                     setStatus(STATUS.hostBuffering);
-                    if (canResume && distance <= PARTY.softDriftMs) current.publish({ kind: 'play', position });
+                    if (!canResume || distance > PARTY.softDriftMs) return;
+                    if (current.readyChecks && needsReadyCheck(current.room, current.members, now)) {
+                        current.askReady();
+                    } else {
+                        current.publish({ kind: COMMAND.play, position });
+                    }
                 } else {
                     setStatus(canResume ? pausedStatus : STATUS.buffering);
                 }
@@ -143,30 +162,48 @@ export default function usePartyPlayback(video: Video, media: Media | null, focu
         };
 
         synchronize();
-        const interval = window.setInterval(synchronize, PARTY.tickMs);
+        const stopTimer = backgroundInterval(synchronize, PARTY.tickMs);
         return () => {
-            window.clearInterval(interval);
+            stopTimer();
             const current = latest.current;
             if (current.video.state.loaded && current.video.state.stream === lastStream) current.video.setPaused(true);
             const playback = current.party.room?.playback;
-            if (isHost && current.party.code === code && current.party.room?.mediaRevision === mediaRevision &&
-                (playback?.target.playing || playback?.autoResume)) {
+            if (current.party.isHost && current.party.code === code &&current.party.room?.mediaRevision === mediaRevision &&
+                playback && playbackOn(playback)) {
                 current.party.publish({ kind: 'hold', position: lastPosition });
             }
             setStatus(STATUS.loading);
         };
-    }, [active, code, isHost, latest, mediaRevision, setStatus]);
+    }, [active, code, latest, mediaRevision, setStatus]);
+
+    const { loaded, duration } = video.state;
+    const { connected, reportVideo } = party;
+    // Lets everyone see whether they opened the same cut.
+    useEffect(() => {
+        if (active && connected && loaded && duration !== null && duration > 0) reportVideo(Math.round(duration));
+    }, [active, connected, loaded, duration, mediaRevision, reportVideo]);
 
     const request = useCallback((playing: boolean) => {
         const { party: current, video: player } = latest.current;
-        if (!active || !current.room || !canPlayPause) return;
+        if (!active || !current.room) return;
+        const check = openReadyCheck(current.room);
+        if (!current.isHost && check && playing) {
+            current.answerReady();
+            return;
+        }
+        if (!canPlayPause) return;
         if (!current.isHost) {
             current.publish({ kind: playing ? COMMAND.play : COMMAND.pause, position: 0 });
             return;
         }
         const time = player.state.time ?? (playing ? null : player.state.duration);
         if (time === null) return;
-        if (playing && (player.state.buffered === null || !enoughVideo(player.state, time, current.room.bufferSeconds, 0))) {
+        if (playing && check) {
+            // The host does not have to wait for everyone.
+            current.publish({ kind: COMMAND.play, position: time, countdown: true });
+        } else if (playing && current.readyChecks && needsReadyCheck(current.room, current.members, current.now())) {
+            current.askReady();
+        } else if (playing && (player.state.buffered === null || !enoughVideo(player.state, time, current.room.bufferSeconds, 0))) {
             current.publish({ kind: 'buffer', position: time });
         } else {
             current.publish({ kind: playing ? 'play' : 'pause', position: time });
@@ -174,9 +211,9 @@ export default function usePartyPlayback(video: Video, media: Media | null, focu
     }, [active, canPlayPause, latest]);
 
     // Only the host can publish this. Returns whether the command was sent.
-    const pauseForTalk = useCallback(() => {
+    const pauseForTalk = useCallback((speaker: string) => {
         const { party: current, video: player } = latest.current;
-        return active && player.state.time !== null && current.publish({ kind: COMMAND.talk, position: player.state.time });
+        return active && player.state.time !== null && current.publish({ kind: COMMAND.talk, position: player.state.time, speaker });
     }, [active, latest]);
 
     const seek = useCallback((position: number) => {
@@ -190,7 +227,7 @@ export default function usePartyPlayback(video: Video, media: Media | null, focu
         }) : undefined);
     }, [latest, media, party.open, video.state.time, video.state.loaded]);
 
-    const paused = active && room ? !(room.playback.target.playing || room.playback.autoResume) : video.state.paused;
-    const pausedForTalk = active && room !== null && room.playback.kind === COMMAND.talk;
+    const paused = active && room ? !playbackOn(room.playback) : video.state.paused;
+    const pausedForTalk = active && room !== null && isPausedForTalk(room.playback);
     return { active, isHost, canPlayPause, canSeek, open, request, seek, paused, pausedForTalk, pauseForTalk };
 }

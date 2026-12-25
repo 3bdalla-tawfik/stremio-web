@@ -12,6 +12,8 @@ const { PartyProvider } = require('stremio/party/PartyProvider');
 const { Routes, useGoBack } = require('stremio-router');
 const { Chromecast, ServicesProvider, GamepadProvider } = require('stremio/services');
 const { FullscreenProvider, ToastProvider, TooltipProvider, ShortcutsProvider, DiscordProvider, CONSTANTS, useBinaryState, useProfile, withCoreSuspender, usePlatform } = require('stremio/common');
+// Loads after the router and common modules, which import each other.
+const { default: WatchStatsSync } = require('stremio/watchStats/WatchStatsSync');
 const SearchParamsHandler = require('./SearchParamsHandler');
 const DeepLinkHandler = require('./DeepLinkHandler');
 const { default: ShellOpenHandler } = require('./ShellOpenHandler');
@@ -221,6 +223,7 @@ const App = () => {
                                     <DeepLinkHandler />
                                     <ShellOpenHandler />
                                     <UpdaterBanner className={styles['updater-banner-container']} />
+                                    <WatchStatsSync />
                                     <PartyProvider>
                                         <ProfileSessionGate>
                                             <ProtectedRoutes />

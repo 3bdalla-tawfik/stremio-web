@@ -1,5 +1,7 @@
 # File index
 
+- `mistakes/` — past agent mistakes and the correct approach. Read the matching file before making a similar design choice. `base64-images-in-database.md` covers storing images or files. `SKILL.md` is a copy of the global `mistake` skill, which saves new ones.
+- `CLAUDE.md` — project instructions for agents, with the list of past mistakes.
 - `src/App/App.js` — `App` provides one party session across routes.
 - `src/components/NavBar/HorizontalNavBar/HorizontalNavBar.js`, `src/components/FloatingNavBar/ActionsPill.tsx`, `src/components/FloatingNavBar/PlayerNavBar.tsx` — show `PartyButton` in the standard, floating, and player navigation.
 - `src/routes/Details/Details.tsx` — `Details` resolves movie stream identifiers and shows when a title is shared with the party.
@@ -7,15 +9,38 @@
 - `src/routes/Player/Player.js` — `Player` routes play, pause, and seek through the active party and retains local playback controls outside it.
 - `src/routes/Player/useVideo.js` — `useVideo` observes position, buffering, and cache state and dispatches controls to the active video backend.
 - `src/party/FILE_INDEX.md` — room state, shared playback, and player integration.
-- `firestore.rules` — Firestore membership, room changes, playback grants, and expiry. `canDecorate`, `validSnowball`, `validDrift`, and `validPhoto` cover shared snow and member photos.
+- `firestore.rules` — Firestore membership, room changes, playback grants, and expiry. `canSharePhoto` and `validPhoto` cover member photos; `validTalk` covers the speaker's name on talk pauses. `validRoomUpdate` picks one rule by the changed fields, because Firestore refuses requests that need more than 1000 expressions.
+- `src/routes/Player/useActivationClick.ts` — recognizes a click that only brought the window to the front, so `Player.onVideoClick` ignores it.
 - `desktop/PartyDesktop.cs` — `PartyDesktop.Run` finds Stremio 5, starts the bundled UI, and keeps the desktop process connected to it.
 - `desktop/StaticAppServer.cs` — `StaticAppServer` serves the packaged UI and limits requests to the local PC and the app directory.
 - `desktop/StreamingEngineProxy.cs` — `StreamingEngineProxy` gives the bundled interface same-origin access to the installed local streaming service. `IsNativePlayerMediaRequest` sends mpv straight to the service; `CopyBody` streams and logs byte counts and disconnect causes.
-- `desktop/DiscordVoice.cs` — `DiscordVoice` follows who is talking on its own thread; `Read` also reconnects with saved access. `StaticAppServer.WriteVoiceStatus` serves the result to the app only.
+- `desktop/DiscordVoice.cs` — `DiscordVoice` follows who is in the call and talking on its own thread; `Read` also reconnects with saved access. `StaticAppServer.WriteVoiceStatus` serves the result to the app only.
 - `desktop/DiscordLogin.cs` — `Authorize` and `Renew` get Discord access with PKCE and store the refresh token encrypted.
 - `desktop/DiscordPipe.cs` — message framing for Discord's local pipe. `Ask` drops events, so use it only before subscribing.
+- `desktop/JoinLink.cs` — `Register` ties `stremio-party://` to this copy of the app; `HandOver` passes a party code to the open app. `StaticAppServer.PassLinkedParty` keeps it until the interface takes it.
+- `functions/index.js` — the four Firebase Functions: `discord` (slash commands), `linkDiscord`, `shareParty`, and `followParty` (room changes).
+- `functions/commands.js` — command list and answers; `currentParty` finds the party shared last in a server.
+- `functions/sharing.js` — `linkApp` checks `/connect` codes, `shareParty` posts a party, `followRoom` records history and updates the message. `ShareProblem` reaches the person.
+- `functions/screenText.js` — `/text`: `readTextOptions` cleans the input, `isInParty` checks the sender's connected apps, `showText` writes one text at a time to the room.
+- `functions/party.js` — `describeChange` and `addToHistory` build the history from room changes.
+- `functions/planning.js` — `/poll` and `/schedule`; `readMoment` turns a typed date and time into a moment in the server's time zone.
+- `functions/release.js` — `/link`; `findRelease` reads the published version from Firebase Storage.
+- `functions/recap.js` — counts watch time and pauses per room change; `summarize` builds the recap that `sharing.js` posts at the end.
+- `desktop/publish.ps1` — uploads the ZIP with its version to Firebase Storage. `storage.rules` keeps apps from writing there.
+- `.claude/skills/release-update/SKILL.md` — the `/release-update` skill: raise the version, build, check, deploy and publish.
+- `functions/register.js` — registers the commands and the function address with Discord.
+- `hosting/join.html`, `hosting/join.js` — the page behind **Watch together**, which opens the app.
+- `src/routes/Details/Actions/ShareToDiscord.tsx` — the title page button.
+- `tests/discord-bot.test.mjs` — bot checks with a stand-in for Discord.
 - `desktop/PlaybackLog.cs` — writes bounded local streaming diagnostics without URLs, invite codes, or credentials.
 - `desktop/package.ps1` — validates the cloud configuration, compiles the launcher, and creates the Windows ZIP.
+- `src/watchStats/model.ts` — pure rules for watch stats: `addSample` records time, `mergeLogs` adds up PCs, `summarizeYear` finds the party records, `partyStreak` counts days in a row.
+- `src/watchStats/storage.ts` — stats per account in local storage. `pending` marks years that still need an upload.
+- `src/watchStats/sync.ts` — `syncWatchStats` uploads changed years and reads the other PCs; `accountKey` hashes the account ID. `WatchStatsSync.tsx` decides when.
+- `src/watchStats/useWatchRecorder.ts` — samples the player every ten seconds and counts who is online in the party.
+- `src/routes/Calendar/WatchStats/` — `StatsStrip` (streak above the calendar), `YearView` (all stats), `Heatmap` (a square per day), `DayMarks` (badges in calendar cells).
+- `firestore.rules` — `watchStats` rules: access needs the account key, and keys cannot be listed.
+- `tests/watch-stats.test.mjs` — stats, streak, merging and rules checks.
 - `tests/party-sync.test.mjs` — timeline and Firebase rules regression checks.
 - `.claude/launch.json` — `party-emulators` (Firebase auth + Firestore emulators) and `party-dev` (webpack dev server with `PARTY_FIREBASE_EMULATOR=1` on port 8080) for local party testing in the browser pane.
 - `src/routes/Player/ControlBar/styles.less` — `.control-bar-buttons-container` uses `overflow: visible` so the party reaction popover can open above the bar (the app hides overflow globally).

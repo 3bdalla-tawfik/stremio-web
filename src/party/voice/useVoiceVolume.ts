@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import backgroundInterval from 'stremio/common/backgroundInterval';
 import useLiveRef from 'stremio/common/useLiveRef';
 import { VOICE, fadeVolume } from './model';
 
@@ -22,7 +23,7 @@ export default function useVoiceVolume(video: Video, target: number) {
 
     useEffect(() => {
         if (factor.current === target) return;
-        const timer = window.setInterval(() => {
+        const stop = backgroundInterval(() => {
             const { state, setVolume } = latest.current as Video;
             const volume = original.current ?? state.volume;
             // The player unmutes whenever its volume is set, so wait until the person unmutes it.
@@ -30,9 +31,9 @@ export default function useVoiceVolume(video: Video, target: number) {
             if (original.current === null) remember(volume);
             factor.current = fadeVolume(factor.current, target);
             setVolume(Math.round(volume * factor.current));
-            if (factor.current === target) window.clearInterval(timer);
+            if (factor.current === target) stop();
         }, VOICE.fadeTickMs);
-        return () => window.clearInterval(timer);
+        return stop;
     }, [target, latest, remember]);
 
     // The player reports volume changes late. Switch back to its value once it matches, allowing for rounding.

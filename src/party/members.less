@@ -1,0 +1,82 @@
+// Copyright (C) 2017-2026 Smart code 203358507
+
+@import (reference) './styles.less';
+
+// The party dialog styles every button, so these selectors need the extra weight.
+.members.members {
+    list-style: none;
+    border: 1px solid @line;
+    border-radius: 0.75rem;
+    background: #ffffff08;
+
+    li { padding: 0.55rem 0.7rem; }
+    li + li { border-top: 1px solid @line; }
+
+    button { padding: 0.3rem 0.6rem; border-radius: 0.5rem; font-size: 0.8rem; }
+
+    .kick:hover:not(:disabled) {
+        border-color: @danger;
+        background: fade(@danger, 15%);
+        color: #ffd1dc;
+    }
+}
+
+.person { display: flex; align-items: center; gap: 0.5rem; overflow: visible; }
+
+.avatar {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: @avatar-size;
+    height: @avatar-size;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #5b4a78, #3b3150);
+    font-size: 0.95rem;
+    font-weight: 700;
+
+    &.host { background: linear-gradient(135deg, @accent-deep, @accent); }
+}
+
+// A dot at the corner of the avatar.
+.presence {
+    position: relative;
+    flex: none;
+    overflow: visible;
+
+    &::after {
+        content: '';
+        position: absolute;
+        right: -1px;
+        bottom: -1px;
+        width: 0.7rem;
+        height: 0.7rem;
+        border: 2px solid @surface;
+        border-radius: 50%;
+        background: @offline;
+    }
+
+    &.online::after { background: @online; }
+}
+
+.name {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+
+    small { display: block; color: @muted; font-size: 0.78rem; }
+}
+
+.cut { display: block; margin: 0.3rem 0 0 (@avatar-size + 0.5rem); color: @reconnecting; font-size: 0.78rem; }
+
+.members.members .permissions {
+    display: flex;
+    gap: 0.35rem;
+    margin: 0.4rem 0 0 (@avatar-size + 0.5rem);
+
+    button {
+        background: transparent;
+        color: @muted;
+
+        &[aria-pressed='true'] { border-color: @accent-soft; background: fade(@accent, 28%); color: @text; }
+    }
+}

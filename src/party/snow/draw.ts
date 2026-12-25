@@ -11,9 +11,6 @@ const COLOR = {
 const TAU = Math.PI * 2;
 const SPLAT_LOBES = 11;
 const PUFF = { ms: 450, bits: 10, reach: 45, size: 5 } as const;
-const TAG_STYLE = { background: 'rgba(12, 10, 24, 0.8)', text: '#ffffff', font: 'PlusJakartaSans, sans-serif', maxLength: 18 } as const;
-
-export type Tag = { slot: number; name: string };
 
 type Context = CanvasRenderingContext2D;
 
@@ -180,7 +177,7 @@ function drawStack(context: Context, balls: Balls, slots: number[], now: number,
 
 function drawSplat(context: Context, ball: Ball, landed: number, ceiling: number) {
     const x = ball.targetX;
-    // Screens differ in height, so keep every hit on screen.
+    // The player can shrink after the throw, so keep every hit on screen.
     const y = Math.min(ball.targetY, ceiling - ball.radius);
     const slide = landed / BALL.splatMs * ball.radius * 1.2;
     const spread = ball.radius * (0.7 + 0.5 * Math.min(1, landed / 90));
@@ -206,27 +203,6 @@ function drawPuff(context: Context, ball: Ball, now: number) {
         circle(context, ball.x + Math.cos(angle) * reach, -ball.y + Math.sin(angle) * reach, PUFF.size * (1 - progress * 0.6), COLOR.snow);
     }
     context.globalAlpha = 1;
-}
-
-// A person's name above the ball they are moving. Size is the text height in world units.
-export function drawTag(context: Context, balls: Balls, { slot, name }: Tag, now: number, size: number) {
-    const position = ballPosition(balls, slot, now);
-    if (!position) return;
-    const characters = Array.from(name);
-    const text = characters.length > TAG_STYLE.maxLength ? `${characters.slice(0, TAG_STYLE.maxLength).join('')}…` : name;
-    context.font = `600 ${size}px ${TAG_STYLE.font}`;
-    context.textAlign = 'center';
-    context.textBaseline = 'middle';
-    const width = context.measureText(text).width + size;
-    const height = size * 1.6;
-    const x = clamp(position.x, width / 2, SNOW.width - width / 2);
-    const y = -position.y - balls[slot]!.radius * 1.9 - height / 2;
-    context.fillStyle = TAG_STYLE.background;
-    context.beginPath();
-    context.roundRect(x - width / 2, y - height / 2, width, height, height / 2);
-    context.fill();
-    context.fillStyle = TAG_STYLE.text;
-    context.fillText(text, x, y);
 }
 
 // The context is already moved to the left end of the seek bar and scaled to world units.

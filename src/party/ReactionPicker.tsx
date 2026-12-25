@@ -1,48 +1,48 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import classnames from 'classnames';
+import { getRecentEmojis, rememberEmoji } from './localPartySettings';
 import { useParty } from './PartyProvider';
 import { REACTION, validReaction } from './model';
+import usePopover, { keepFocus } from './usePopover';
 import styles from './reactions.less';
 
 type Props = { className: string; iconClassName: string };
 
-// Mouse clicks leave focus where it was, so Space keeps reaching the player's play / pause.
-const keepFocus = (event: React.MouseEvent) => event.preventDefault();
-const ESCAPE = 'Escape';
-
 export default function ReactionPicker({ className, iconClassName }: Props) {
     const { t } = useTranslation();
     const { connected, react } = useParty();
-    const [open, setOpen] = useState(false);
+    const { container, open, setOpen } = usePopover();
     const [custom, setCustom] = useState('');
-    const container = useRef<HTMLDivElement>(null);
+    const [recent, setRecent] = useState<string[]>([]);
     const customEmoji = custom.trim();
     const title = t('WATCH_PARTY_REACT', { defaultValue: 'React' });
 
-    useEffect(() => {
-        if (!open) return;
-        const closeOutside = (event: MouseEvent) => {
-            if (event.target instanceof Node && !container.current?.contains(event.target)) setOpen(false);
-        };
-        // Capture Escape first so it closes the picker without also leaving fullscreen or the player.
-        const closeOnEscape = (event: KeyboardEvent) => {
-            if (event.key !== ESCAPE) return;
-            event.stopPropagation();
-            setOpen(false);
-        };
-        window.addEventListener('mousedown', closeOutside);
-        window.addEventListener('keydown', closeOnEscape, true);
-        return () => {
-            window.removeEventListener('mousedown', closeOutside);
-            window.removeEventListener('keydown', closeOnEscape, true);
-        };
-    }, [open]);
+    const toggle = () => {
+        if (!open) setRecent(getRecentEmojis());
+        setOpen(!open);
+    };
+
+    const send = (emoji: string) => {
+        if (!react(emoji)) return false;
+        const updated = rememberEmoji(emoji);
+        // Emojis already shown keep their place until the picker reopens, so repeated clicks hit the same one.
+        setRecent((shown) => shown.includes(emoji) ? shown : updated);
+        return true;
+    };
+
+    const emojiButton = (emoji: string) => (
+        <button key={emoji} type={'button'} className={styles.preset} disabled={!connected}
+            aria-label={t('WATCH_PARTY_REACT_WITH', { defaultValue: 'React with {{emoji}}', emoji })}
+            onMouseDown={keepFocus} onClick={() => send(emoji)}>
+            {emoji}
+        </button>
+    );
 
     return (
         <div ref={container} className={styles.picker}>
             <button type={'button'} className={classnames(className, styles.trigger, { disabled: !connected })}
-                title={title} aria-label={title} aria-expanded={open} onMouseDown={keepFocus} onClick={() => setOpen((current) => !current)}>
+                title={title} aria-label={title} aria-expanded={open} onMouseDown={keepFocus} onClick={toggle}>
                 <svg className={iconClassName} viewBox={'0 0 24 24'} fill={'none'} stroke={'currentColor'} strokeWidth={1.8}
                     strokeLinecap={'round'} strokeLinejoin={'round'} aria-hidden={true}>
                     <circle cx={12} cy={12} r={9} />
@@ -52,18 +52,15 @@ export default function ReactionPicker({ className, iconClassName }: Props) {
             </button>
             {open && (
                 <div className={styles.popover} role={'group'} aria-label={title}>
-                    <div className={styles.presets}>
-                        {REACTION.presets.map((emoji) => (
-                            <button key={emoji} type={'button'} className={styles.preset} disabled={!connected}
-                                aria-label={t('WATCH_PARTY_REACT_WITH', { defaultValue: 'React with {{emoji}}', emoji })}
-                                onMouseDown={keepFocus} onClick={() => react(emoji)}>
-                                {emoji}
-                            </button>
-                        ))}
-                    </div>
+                    {recent.length > 0 && (
+                        <div className={styles.recent} role={'group'} aria-label={t('WATCH_PARTY_RECENT_EMOJIS', { defaultValue: 'Recently used' })}>
+                            {recent.map(emojiButton)}
+                        </div>
+                    )}
+                    <div className={styles.presets}>{REACTION.presets.map(emojiButton)}</div>
                     <form className={styles.custom} onSubmit={(event) => {
                         event.preventDefault();
-                        if (react(customEmoji)) setCustom('');
+                        if (send(customEmoji)) setCustom('');
                     }}>
                         <input value={custom} autoComplete={'off'} spellCheck={false}
                             placeholder={t('WATCH_PARTY_ANY_EMOJI', { defaultValue: 'Any emoji' })}

@@ -1,12 +1,10 @@
-// Shared snow. Positions use world units: the seek bar is SNOW.width wide and y grows upward from it,
-// so every screen size shows the same scene. Motion is a function of the party clock, so only
-// deliberate actions are sent to the party.
+// Snow. Positions use world units: the seek bar is SNOW.width wide and y grows upward from it.
+// Motion is a function of time.
 
 export const SNOW = {
-    collection: 'snow',
-    driftId: 'drift',
-    ballPrefix: 'ball-',
-    // Ball documents are reused slots, so a room never stores more than this. Firestore rules repeat the limit.
+    // December to February. Date counts months from 0.
+    months: [11, 0, 1] as readonly number[],
+    // Ball slots are reused, so a scene never holds more than this.
     slots: 16,
     width: 1000,
     columns: 50,
@@ -27,8 +25,6 @@ export const BALL = {
     maxStack: 3,
     // Stacked balls sink into each other a little.
     stackSpacing: 0.86,
-    // A holder that stops reporting has disconnected, so the ball drops.
-    heldTimeoutMs: 12000,
     flightMs: 480,
     flightArc: 40,
     splatMs: 8000,
@@ -72,7 +68,6 @@ export type Ball = Point & {
     targetY: number;
     // The slot this ball is stacked on.
     on: number | null;
-    by: string;
     at: number;
     seed: number;
 };
@@ -82,7 +77,9 @@ export type Pose = { x: number; hop: number; tilt: number; wave: number; facing:
 export const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 const mix = (from: number, to: number, progress: number) => from + (to - from) * progress;
 
-// Integer hash, so every client derives the same "random" values.
+export const isWinter = (date: Date) => SNOW.months.includes(date.getMonth());
+
+// Integer hash, so the same input always gives the same "random" value.
 export function noise(seed: number, step = 0) {
     let hash = Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(step, 0xc2b2ae35);
     hash = Math.imul(hash ^ (hash >>> 15), 0x2c1b3c6d);
@@ -155,12 +152,6 @@ export function scoop(columns: Columns, x: number, radius: number, now: number) 
 
 export function isGone(ball: Ball | null, now: number) {
     return ball === null || (ball.motion === MOTION.thrown && now - ball.at > BALL.flightMs + BALL.splatMs);
-}
-
-// A ball whose holder disappeared falls where it was last seen.
-export function settle(ball: Ball, now: number): Ball {
-    if (ball.motion !== MOTION.held || now - ball.at <= BALL.heldTimeoutMs) return ball;
-    return { ...ball, motion: MOTION.drop, at: ball.at + BALL.heldTimeoutMs };
 }
 
 const isTossed = (ball: Ball) => ball.motion === MOTION.tossed || ball.motion === MOTION.knocked;
@@ -336,37 +327,13 @@ export function knock(balls: Balls, slot: number, hit: Hit): [number, Ball][] {
     return [...struck, launch(slot, { x: -direction * KNOCK.rebound, y: 0 })];
 }
 
-// A random free slot makes two people starting balls at once unlikely to collide. A full scene recycles its oldest loose ball.
-export function claimSlot(balls: Balls, now: number, random = Math.random()) {
+// A full scene recycles its oldest loose ball.
+export function claimSlot(balls: Balls, now: number) {
     const indexes = Array.from({ length: SNOW.slots }, (_, index) => index);
-    const free = indexes.filter((index) => isGone(balls[index], now));
-    if (free.length > 0) return free[Math.floor(random * free.length)];
+    const free = indexes.find((index) => isGone(balls[index], now));
+    if (free !== undefined) return free;
     const loose = indexes.filter((index) => isResting(balls[index]!, now) &&
         supportOf(balls, index) === null && stackAbove(balls, index).length === 0);
     if (loose.length === 0) return null;
     return loose.reduce((oldest, index) => balls[index]!.at < balls[oldest]!.at ? index : oldest);
-}
-
-const finite = (...values: unknown[]) => values.every((value) => Number.isFinite(value));
-
-// Rules check types. The ranges are checked here because every client draws whatever the room holds.
-export function readBall(data: Record<string, unknown>): Ball | null {
-    const { motion, x, y, radius, targetX, targetY, on, by, at, seed } = data as Ball;
-    if (!Object.values(MOTION).includes(motion) || !finite(x, y, radius, targetX, targetY, at, seed) || typeof by !== 'string') return null;
-    return {
-        motion, at, seed, by,
-        x: clamp(x, 0, SNOW.width), y: Math.max(0, y),
-        radius: clamp(radius, BALL.minRadius, BALL.maxRadius),
-        targetX: clamp(targetX, -SNOW.width, 2 * SNOW.width), targetY: Math.max(0, targetY),
-        on: Number.isInteger(on) && on! >= 0 && on! < SNOW.slots ? on : null,
-    };
-}
-
-export function readColumns(data: Record<string, unknown>): Columns {
-    return Object.fromEntries(Object.entries(data).flatMap(([key, value]) => {
-        const { depth, at } = (value ?? {}) as Column;
-        const index = Number(key);
-        if (!Number.isInteger(index) || index < 0 || index >= SNOW.columns || !finite(depth, at)) return [];
-        return [[index, { depth: clamp(depth, 0, SNOW.maxDepth), at }]];
-    }));
 }

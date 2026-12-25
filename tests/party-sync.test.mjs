@@ -1,17 +1,28 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { guestPlaybackAction, initialPlayback, nextPlayback, PARTY, STATUS, pointAt, positionAt, validCode, validReaction, partyCode, COMMAND, MEMBER, NO_PERMISSIONS, REACTION } from '../src/party/model.ts';
+import {
+    addRecentEmoji, canTakeOver, countdownAt, cutDifference, formatLength, needsReadyCheck, notReady, openReadyCheck, parseRecentEmojis,
+    guestOnline, guestPlaybackAction, heartbeatDue, hostOnline, initialPlayback, memberPlaybackIntent, nextPlayback, pausedForTalk, resumeNotice,
+    PARTY, STATUS, pointAt, positionAt, validCode, validReaction, partyCode, COMMAND, MEMBER, NO_PERMISSIONS, NOTICE, REACTION,
+} from '../src/party/model.ts';
 import { PHOTO } from '../src/party/photo.ts';
 import {
-    BALL, MOTION, SNOW, ballPosition, claimSlot, depthAt, findHit, findSupport, isGone, isResting, knock, plough, readBall, readColumns, scoop, settle,
+    BALL, MOTION, SNOW, ballPosition, claimSlot, depthAt, findHit, findSupport, isGone, isResting, isWinter, knock, plough, scoop,
     stackAbove, toss, touching,
 } from '../src/party/snow/model.ts';
+import {
+    TEXT, TEXT_STYLE, TIMING, cleanScreenText, isFresh, pieceDelays, screenBusy, splitText, textDirection, validScreenText,
+} from '../src/party/text/model.ts';
+import { findUpdate } from '../src/party/update/model.ts';
+import {
+    DEFAULT_OVERLAY, LOOK, POSITIONS, parseOverlaySettings, positionOf, snapPlace, trackSpeakers, visiblePeople,
+} from '../src/party/voice/overlayModel.ts';
 import {
     DEFAULT_VOICE, VOICE, VOICE_STATE, fadeVolume, followConversation, newTrack, parseVoiceSettings, parseVoiceStatus, speakingFor, trackVoice,
 } from '../src/party/voice/model.ts';
 
 const snowball =(changes = {}) => ({
-    motion: MOTION.drop, x: 500, y: 20, radius: 20, targetX: 0, targetY: 0, on: null, by: 'a', at: 0, seed: 1, ...changes,
+    motion: MOTION.drop, x: 500, y: 20, radius: 20, targetX: 0, targetY: 0, on: null, at: 0, seed: 1, ...changes,
 });
 const totalSnow = (columns, now) => Array.from({ length: SNOW.columns }, (_, index) => depthAt(columns, index, now)).reduce((sum, depth) => sum + depth, 0);
 
@@ -86,10 +97,14 @@ test('a sideways toss stays on the bar, knocks down a snowman and leaves what it
     assert.deepEqual(stackAbove(after, 0), [1]);
     assert.ok(ballPosition(after, 2, headshot.at + 3000).x > ballPosition(beheaded, 2, headshot.at).x);
     assert.ok(touching(after, 1, headshot.at).has(0));
-    assert.ok(readBall(changes.get(2)));
 });
 
-test('snowball slots are reused after a splat melts and abandoned balls drop', () => {
+test('snow appears from December to February only', () => {
+    const winter = Array.from({ length: 12 }, (_, month) => month).filter((month) => isWinter(new Date(2026, month, 15)));
+    assert.deepEqual(winter, [0, 1, 11]);
+});
+
+test('snowball slots are reused after a splat melts', () => {
     const thrown = snowball({ motion: MOTION.thrown });
     const melted = BALL.flightMs + BALL.splatMs + 1;
     assert.equal(isGone(thrown, melted - 1), false);
@@ -97,23 +112,135 @@ test('snowball slots are reused after a splat melts and abandoned balls drop', (
     const full = Array.from({ length: SNOW.slots }, (_, index) => snowball({ at: index === 6 ? -1 : index }));
     assert.equal(claimSlot(full, 100), 6);
     assert.equal(claimSlot(full.map((ball) => ({ ...ball, motion: MOTION.held })), 100), null);
-    const held = snowball({ motion: MOTION.held });
-    assert.equal(settle(held, BALL.heldTimeoutMs).motion, MOTION.held);
-    assert.equal(settle(held, BALL.heldTimeoutMs + 1).motion, MOTION.drop);
 });
 
-test('malformed snow from the room is ignored or clamped', () => {
-    assert.equal(readBall({}), null);
-    assert.equal(readBall(snowball({ motion: 'explode' })), null);
-    assert.equal(readBall(snowball({ radius: 9999 })).radius, BALL.maxRadius);
-    assert.equal(readBall(snowball({ on: 99 })).on, null);
-    assert.deepEqual(readColumns({ 3: { depth: 999, at: 1 }, 4: 'x', 99: { depth: 1, at: 1 } }), { 3: { depth: SNOW.maxDepth, at: 1 } });
+test('guests report less often than the host and stay online between reports', () => {
+    const seen = { lastSeen: 1000 };
+    assert.equal(hostOnline(seen, 1000 + PARTY.hostTimeoutMs), false);
+    assert.equal(guestOnline(seen, 1000 + PARTY.hostTimeoutMs), true);
+    assert.equal(guestOnline(seen, 1000 + PARTY.guestTimeoutMs), false);
+    assert.equal(guestOnline({ lastSeen: null }, 1000), false);
+    assert.ok(heartbeatDue(true, PARTY.hostHeartbeatMs, 0));
+    // The timer ticks at the host's pace, so a guest skips most ticks.
+    const due = [1, 2, 3, 4].map((tick) => heartbeatDue(false, tick * PARTY.hostHeartbeatMs, 0));
+    assert.deepEqual(due, [false, false, false, true]);
+    assert.ok(heartbeatDue(false, PARTY.hostHeartbeatMs, PARTY.quietMs));
 });
 
 test('reactions accept exactly one emoji, including sequences and flags', () => {
     REACTION.presets.forEach((emoji) => assert.ok(validReaction(emoji), emoji));
     ['❤️', '👍🏽', '👨‍👩‍👧‍👦', '🇪🇬'].forEach((emoji) => assert.ok(validReaction(emoji), emoji));
     ['', 'a', 'lol', '🔥🔥', '🔥 ', '1', '<b>'].forEach((value) => assert.equal(validReaction(value), false, value));
+});
+
+test('recent emojis keep the newest six, each once, and ignore damaged storage', () => {
+    const recent = [...REACTION.presets].reduce(addRecentEmoji, []);
+    assert.deepEqual(recent, [...REACTION.presets].reverse().slice(0, REACTION.recentLimit));
+    assert.deepEqual(addRecentEmoji(['🔥', '🎉'], '🎉'), ['🎉', '🔥']);
+    assert.deepEqual(parseRecentEmojis(['🔥', 'text', 5, null, '🔥']), ['🔥']);
+    assert.deepEqual(parseRecentEmojis(null), []);
+});
+
+test('every text style comes in before it leaves and is gone in time', () => {
+    Object.values(TEXT_STYLE).forEach((style) => TEXT.secondChoices.forEach((seconds) => [0, 0.5, 1].forEach((order) => {
+        const { inDelay, outDelay } = pieceDelays(style, seconds, order);
+        assert.ok(inDelay >= 0 && inDelay + TIMING[style].inMs < outDelay || style === TEXT_STYLE.crawl, `${style} ${seconds}`);
+        assert.ok(outDelay + TIMING[style].outMs <= seconds * 1000, `${style} ${seconds}`);
+    })));
+    assert.ok(pieceDelays(TEXT_STYLE.typewriter, 4, 1).outDelay < pieceDelays(TEXT_STYLE.typewriter, 4, 0).outDelay);
+});
+
+test('texts split into letters, but joined scripts and emojis stay whole', () => {
+    const words = splitText('Hi 👨‍👩‍👧‍👦 مرحبا');
+    assert.deepEqual(words.map((pieces) => pieces.map(({ value }) => value)), [['H', 'i'], ['👨‍👩‍👧‍👦'], ['مرحبا']]);
+    assert.deepEqual(words.flat().map(({ emoji }) => emoji), [false, false, true, false]);
+    assert.deepEqual([words[0][0].offset, words[0][1].offset, words[0][0].order, words[2][0].order], [-0.5, 0.5, 0, 1]);
+    assert.equal(splitText('A')[0][0].order, 0);
+    assert.equal(textDirection('«مرحبا» Ana'), 'rtl');
+    assert.equal(textDirection('Ana مرحبا'), 'ltr');
+});
+
+test('a ready check lasts until playback changes, and the start counts down for everyone', () => {
+    const paused = initialPlayback(0, 1000);
+    const readyCheck = { at: 2000, mediaRevision: 1, revision: 0 };
+    const room = { readyCheck, mediaRevision: 1, playback: paused };
+    assert.equal(openReadyCheck(room), readyCheck);
+    assert.equal(openReadyCheck({ ...room, mediaRevision: 2 }), null);
+    assert.equal(openReadyCheck({ ...room, readyCheck: null }), null);
+    const started = nextPlayback(paused, { kind: COMMAND.play, position: 0, countdown: true }, 5000, 'host');
+    assert.equal(openReadyCheck({ ...room, playback: started }), null);
+    const start = 5000 + PARTY.countdownLeadMs;
+    assert.equal(started.target.at, start);
+    assert.deepEqual([5000, start - 2500, start - 1500, start - 1, start].map((now) => countdownAt(started, now)), [3, 3, 2, 1, null]);
+    assert.equal(pointAt(started, start - 1).playing, false);
+    assert.equal(countdownAt(nextPlayback(paused, { kind: COMMAND.play, position: 0 }, 5000), 5100), null);
+});
+
+test('a guest may take over only from a host who has been silent for a minute', () => {
+    const host = { lastSeen: 1000 };
+    assert.equal(canTakeOver(host, 1000 + PARTY.takeOverMs), false);
+    assert.equal(canTakeOver(host, 1001 + PARTY.takeOverMs), true);
+    assert.equal(canTakeOver(host, 1001 + PARTY.takeOverMs, 50000), false);
+    assert.equal(canTakeOver({ lastSeen: null }, 1e9), false);
+    // A new host counts as online before its first report as host.
+    assert.equal(hostOnline(host, 100000, 99000), true);
+    assert.equal(hostOnline(undefined, 100000, 99000), false);
+});
+
+test('another cut is noticed only for the same title and a real difference', () => {
+    const video = (duration, mediaRevision = 2) => ({ mediaRevision, duration });
+    assert.equal(cutDifference(video(5400000), video(5398000), 2), null);
+    assert.equal(cutDifference(video(5530000), video(5400000), 2), 130000);
+    assert.equal(cutDifference(video(5530000, 1), video(5400000), 2), null);
+    assert.equal(cutDifference(undefined, video(5400000), 2), null);
+    assert.equal(formatLength(-130000), '2:10');
+});
+
+test('a ready check waits for online guests only, and only before the first start', () => {
+    const now = 1_000_000;
+    const member = (lastSeen, ready, status = MEMBER.active) => ({ status, lastSeen, ready });
+    const check = { at: 5, mediaRevision: 0, revision: 0 };
+    const members = { host: member(now), yes: member(now, 5), late: member(now, 4), gone: member(0), kicked: member(now, 0, MEMBER.kicked) };
+    assert.deepEqual(notReady(members, 'host', check, now), ['late']);
+    const room = { host: 'host', playback: initialPlayback(0, 0) };
+    assert.equal(needsReadyCheck(room, members, now), true);
+    assert.equal(needsReadyCheck(room, { host: member(now), gone: member(0) }, now), false);
+    assert.equal(needsReadyCheck({ ...room, playback: nextPlayback(room.playback, { kind: COMMAND.pause, position: 0 }, now) }, members, now), false);
+});
+
+test('texts from the player are one clean line, one at a time', () => {
+    assert.equal(cleanScreenText('  hi\n\u202Ethere '), 'hi there');
+    assert.equal(Array.from(cleanScreenText('🔥'.repeat(200))).length, 80);
+    const last = { text: 'Run', sender: '', style: TEXT_STYLE.epic, seconds: 3, at: 1000 };
+    assert.equal(screenBusy(last, 4400), true);
+    assert.equal(screenBusy(last, 4500), false);
+    assert.equal(screenBusy(undefined, 0), false);
+});
+
+test('only a newer published app counts as an update', async () => {
+    const answer = (status, version) => async (address) => {
+        assert.match(address, /\/b\/demo\.firebasestorage\.app\/o\/releases%2FStremio-Party-Windows\.zip$/);
+        return { ok: status === 200, status, json: async () => ({ metadata: { version } }) };
+    };
+    assert.equal((await findUpdate('demo', 2, answer(200, '3'))).version, 3);
+    assert.equal(await findUpdate('demo', 3, answer(200, '3')), null);
+    assert.equal(await findUpdate('demo', 2, answer(200, 'evil')), null);
+    assert.equal(await findUpdate('demo', 2, answer(404)), null);
+    await assert.rejects(findUpdate('demo', 2, answer(500)));
+});
+
+test('a dragged overlay snaps to edges and the middle', () => {
+    assert.deepEqual(snapPlace({ x: 0.02, y: 0.53 }), { x: 0, y: 0.5 });
+    assert.deepEqual(snapPlace({ x: 0.2, y: 0.97 }), { x: 0.2, y: 1 });
+});
+
+test('only complete and recent texts are shown', () => {
+    const screenText = { text: 'Run', sender: 'Ana', style: TEXT_STYLE.epic, seconds: 4, at: 1000 };
+    assert.equal(validScreenText(screenText), true);
+    [{ text: '' }, { text: 'a'.repeat(TEXT.maxLength + 1) }, { sender: null }, { style: 'toString' }, { seconds: 60 }, { at: NaN }]
+        .forEach((change) => assert.equal(validScreenText({ ...screenText, ...change }), false, JSON.stringify(change)));
+    assert.equal(isFresh(screenText, 1000 + TEXT.freshMs - 1), true);
+    assert.equal(isFresh(screenText, 1000 + TEXT.freshMs), false);
 });
 
 test('scheduled play and pause retain the same media position across delayed deliveries', () => {
@@ -183,17 +310,63 @@ test('volume lowers for speech but not for a single short sound, and always fade
 test('stored voice settings and launcher status are validated', () => {
     assert.deepEqual(parseVoiceSettings(null), DEFAULT_VOICE);
     assert.deepEqual(parseVoiceSettings({ volume: 999, pauseAfterSeconds: 'x', pause: true }), { ...DEFAULT_VOICE, pause: true });
-    const status = { state: VOICE_STATE.connected, others: true, self: false };
+    const sam = { id: '1', name: 'Sam', avatar: 'a'.repeat(32), speaking: true };
+    const status = { state: VOICE_STATE.connected, others: true, self: false, people: [sam] };
     assert.deepEqual(parseVoiceStatus(status), status);
+    // An older launcher sends no people. Anything that could change the picture's address is dropped.
+    assert.deepEqual(parseVoiceStatus({ ...status, people: undefined }).people, []);
+    assert.deepEqual(parseVoiceStatus({ ...status, people: [{ ...sam, id: '../1' }, null, { ...sam, avatar: '../x' }] }).people, [{ ...sam, avatar: null }]);
     assert.equal(parseVoiceStatus({ ...status, others: 1 }), null);
     assert.equal(parseVoiceStatus({ ...status, state: 'unknown' }), null);
 });
 
-test('a pause for talk keeps the shared position and does not restart by itself', () => {
-    const playing = nextPlayback(initialPlayback(2000, 1000), { kind: COMMAND.play, position: 2000 }, 1000);
-    const talk = nextPlayback(playing, { kind: COMMAND.talk, position: 0 }, 4000);
+test('a pause for talk keeps the shared position, survives seeking and ends with play or pause', () => {
+    const playing = nextPlayback(initialPlayback(2000, 1000), { kind: COMMAND.play, position: 2000 }, 1000, 'host');
+    const talk = nextPlayback(playing, { kind: COMMAND.talk, position: 0, speaker: 'Sam' }, 4000, 'host');
     assert.deepEqual(talk.target, nextPlayback(playing, { kind: COMMAND.pause, position: 0 }, 4000).target);
     assert.equal(talk.autoResume, false);
+    assert.equal(talk.by, 'host');
+    const sought = nextPlayback(talk, { kind: COMMAND.seek, position: 9000 }, 6000, 'guest');
+    assert.ok(pausedForTalk(sought));
+    assert.equal(sought.talk.speaker, 'Sam');
+    assert.equal(sought.autoResume, false);
+    const resumed = nextPlayback(sought, { kind: COMMAND.play, position: 9000 }, 8000, 'host');
+    assert.equal(pausedForTalk(resumed), false);
+    assert.equal(pausedForTalk(nextPlayback(sought, { kind: COMMAND.pause, position: 9000 }, 8000)), false);
+    // Firestore rejects undefined values.
+    assert.equal(Object.values(resumed).includes(undefined), false);
+    assert.equal('by' in nextPlayback(playing, { kind: COMMAND.pause, position: 0 }, 4000), false);
+
+    assert.equal(resumeNotice(sought, resumed), NOTICE.talkEnded);
+    const paused = nextPlayback(playing, { kind: COMMAND.pause, position: 0 }, 4000);
+    assert.equal(resumeNotice(paused, nextPlayback(paused, { kind: COMMAND.play, position: 5000 }, 6000)), NOTICE.resumed);
+    assert.equal(resumeNotice(playing, paused), null);
+    assert.equal(resumeNotice(initialPlayback(0, 0), playing), null);
+});
+
+test('stored overlay settings are validated and a dragged overlay has no named position', () => {
+    assert.deepEqual(parseOverlaySettings(null), DEFAULT_OVERLAY);
+    assert.deepEqual(parseOverlaySettings({ size: 9999, x: -3, y: '1', look: 'huge', hideAfterSeconds: 7 }), { ...DEFAULT_OVERLAY, size: 220 });
+    const chosen = { enabled: false, x: 0.3, y: 1, size: 80, opacity: 50, look: LOOK.compact, everyone: true, hideAfterSeconds: 0 };
+    assert.deepEqual(parseOverlaySettings(chosen), chosen);
+    assert.equal(positionOf(POSITIONS.bottomRight), 'bottomRight');
+    assert.equal(positionOf(chosen), null);
+});
+
+test('the overlay follows talk, silence and who is in the call', () => {
+    const sam = { id: '1', name: 'Sam', avatar: null, speaking: true };
+    const alex = { id: '2', name: 'Alex', avatar: null, speaking: false };
+    const quiet = [{ ...sam, speaking: false }, alex];
+    const talking = { everyone: false, hideAfterSeconds: 2 };
+    let spokeAt = trackSpeakers(new Map(), [sam, alex], 1000);
+    assert.deepEqual(visiblePeople([sam, alex], spokeAt, talking, 1000), [sam]);
+    spokeAt = trackSpeakers(spokeAt, quiet, 2900);
+    assert.equal(visiblePeople(quiet, spokeAt, talking, 2900).length, 1);
+    assert.equal(visiblePeople(quiet, spokeAt, talking, 3000).length, 0);
+    assert.equal(visiblePeople(quiet, spokeAt, { ...talking, everyone: true }, 2900).length, 2);
+    assert.equal(visiblePeople(quiet, spokeAt, { ...talking, everyone: true }, 3000).length, 0);
+    assert.equal(visiblePeople(quiet, new Map(), { everyone: true, hideAfterSeconds: 0 }, 9000).length, 2);
+    assert.equal(trackSpeakers(spokeAt, [alex], 3000).size, 0);
 });
 
 test('host buffering holds the room and a seek while playing prepares a shared restart', () => {
@@ -249,7 +422,12 @@ test('Firestore enforces invite membership, independent playback grants and room
     assert.ok(validCode(code));
     const room = ({ db }) => doc(db, PARTY.root, code);
     const membership = (client, uid = client.uid) => doc(room(client), PARTY.members, uid);
-    const denied = (operation) => assert.rejects(operation, { code: 'permission-denied' });
+    // Rules must decide. Running out of the 1000 expressions Firestore allows would refuse similar valid requests too.
+    const denied = (operation, reason) => assert.rejects(operation, (failure) => {
+        assert.equal(failure.code, 'permission-denied');
+        assert.doesNotMatch(failure.message, /maximum of 1000 expressions/);
+        return true;
+    }, reason);
     const newMember = (name) => ({ name, status: MEMBER.active, permissions: NO_PERMISSIONS, lastSeen: null, heartbeatId: null });
     const playback = initialPlayback(0, Date.now());
     const episode = { type: 'series', id: 'tt0000001', videoId: 'tt0000001:1:2' };
@@ -282,24 +460,6 @@ test('Firestore enforces invite membership, independent playback grants and room
         await denied(updateDoc(membership(guest), reaction('🎉')));
         assert.equal((await getDocFromServer(membership(owner, guest.uid))).data().reaction.emoji, '🔥');
 
-        const snow = (client, id) => doc(room(client), SNOW.collection, id);
-        const ball = {
-            motion: MOTION.drop, x: 500, y: 20.5, radius: 20, targetX: 0, targetY: 0, on: null, by: guest.uid, at: Date.now(), seed: 7,
-        };
-        await setDoc(snow(guest, `${SNOW.ballPrefix}3`), ball);
-        assert.equal((await getDocFromServer(snow(owner, `${SNOW.ballPrefix}3`))).data().x, 500);
-        await setDoc(snow(owner, `${SNOW.ballPrefix}3`), { ...ball, by: owner.uid, motion: MOTION.held });
-        await setDoc(snow(guest, `${SNOW.ballPrefix}3`), { ...ball, motion: MOTION.tossed, targetX: -120.5 });
-        await setDoc(snow(guest, `${SNOW.ballPrefix}3`), { ...ball, motion: MOTION.knocked });
-        await denied(setDoc(snow(guest, `${SNOW.ballPrefix}3`), { ...ball, by: owner.uid }));
-        await denied(setDoc(snow(guest, `${SNOW.ballPrefix}${SNOW.slots}`), ball));
-        await denied(setDoc(snow(guest, `${SNOW.ballPrefix}4`), { ...ball, note: 'hello' }));
-        await denied(setDoc(snow(guest, `${SNOW.ballPrefix}4`), { ...ball, x: 'left' }));
-        const push = (client, index) => setDoc(snow(client, SNOW.driftId), { columns: { [index]: { depth: 12.5, at: Date.now() } } }, { merge: true });
-        await Promise.all([push(guest, 0), push(owner, SNOW.columns - 1)]);
-        assert.deepEqual(Object.keys((await getDocFromServer(snow(owner, SNOW.driftId))).data().columns).sort(), ['0', `${SNOW.columns - 1}`]);
-        await denied(push(guest, SNOW.columns));
-
         const photo = (client, uid = client.uid) => doc(room(client), PHOTO.collection, uid);
         const picture = (length) => ({ image: PHOTO.prefix.padEnd(length, 'A'), at: serverTimestamp() });
         await denied(setDoc(photo(guest, owner.uid), picture(1000)));
@@ -328,6 +488,25 @@ test('Firestore enforces invite membership, independent playback grants and room
         await denied(updateDoc(room(guest), { playback: play() }));
         await denied(updateDoc(room(guest), { playback: seek(playback) }));
         await denied(updateDoc(room(guest), { bufferSeconds: 5 }));
+        const screenText = { text: 'Hi', sender: 'Ana', style: TEXT_STYLE.title, seconds: 3, at: Date.now() };
+        await denied(updateDoc(room(guest), { screenText: { ...screenText, sender: 'Sam' } }));
+        await denied(updateDoc(room(owner), { screenText }), 'a text carries its author\'s name');
+        await denied(updateDoc(membership(guest), 'permissions.text', true));
+        await updateDoc(membership(owner, guest.uid), 'permissions.text', true);
+        await denied(updateDoc(room(guest), { screenText: { ...screenText, sender: 'Sam', seconds: 60 } }));
+        await denied(updateDoc(room(guest), { screenText: { ...screenText, sender: 'Sam', text: 'a\nb' } }));
+        await updateDoc(room(guest), { screenText: { ...screenText, sender: 'Sam' } });
+        await denied(updateDoc(room(owner), { screenText: { ...screenText, sender: 'Host' } }), 'one text at a time');
+
+        const readyCheck = { at: Date.now(), mediaRevision: 1, revision: 0 };
+        await denied(updateDoc(room(guest), { readyCheck }));
+        await denied(updateDoc(room(owner), { readyCheck: { ...readyCheck, revision: 9 } }));
+        await updateDoc(room(owner), { readyCheck });
+        await updateDoc(membership(guest), { ready: readyCheck.at });
+        await denied(updateDoc(membership(owner, guest.uid), { ready: 1 }));
+        await updateDoc(room(owner), { readyCheck: null });
+        await updateDoc(membership(guest), { video: { mediaRevision: 1, duration: 5400000 } });
+        await denied(updateDoc(membership(guest), { video: { mediaRevision: 1, duration: -1 } }));
         await denied(updateDoc(membership(guest), 'permissions.playPause', true));
 
         await updateDoc(membership(owner, guest.uid), 'permissions.playPause', true);
@@ -335,11 +514,14 @@ test('Firestore enforces invite membership, independent playback grants and room
         const forgedPlay = play();
         forgedPlay.target.position = 24000;
         await denied(updateDoc(room(guest), { playback: forgedPlay }));
-        const playing = play();
+        await denied(updateDoc(room(guest), { playback: { ...play(), by: owner.uid } }));
+        await denied(updateDoc(room(guest), { playback: { ...play(), by: guest.uid, talk: { speaker: 'Sam' } } }));
+        const playing = { ...play(), by: guest.uid };
         await updateDoc(room(guest), { playback: playing });
         await denied(updateDoc(room(guest), { playback: playing }));
-        await denied(updateDoc(room(guest), { playback: nextPlayback(playing, { kind: COMMAND.talk, position: 0 }, Date.now()) }));
-        const pause = () => nextPlayback(playing,{ kind: COMMAND.pause, position: 0 }, Date.now());
+        const talk = (from, speaker) => nextPlayback(from, { kind: COMMAND.talk, position: 24000, speaker }, Date.now(), owner.uid);
+        await denied(updateDoc(room(guest), { playback: { ...talk(playing, 'Sam'), by: guest.uid } }));
+        const pause = () => nextPlayback(playing, { kind: COMMAND.pause, position: 0 }, Date.now());
         await updateDoc(membership(owner, guest.uid), { permissions: { playPause: false, seek: true } });
         await denied(updateDoc(room(guest), { playback: pause() }));
         const forgedSeek = seek(playing);
@@ -347,7 +529,32 @@ test('Firestore enforces invite membership, independent playback grants and room
         await denied(updateDoc(room(guest), { playback: forgedSeek }));
         const sought = seek(playing);
         await updateDoc(room(guest), { playback: sought });
-        await updateDoc(room(owner), { playback: nextPlayback(sought, { kind: COMMAND.talk, position: 24000 }, Date.now()) });
+        const talking = talk(sought, 'Sam');
+        await denied(updateDoc(room(owner), { playback: { ...talking, talk: { speaker: 'Sam', note: 'hello' } } }));
+        await updateDoc(room(owner), { playback: talking });
+        const soughtInTalk = nextPlayback(talking, { kind: COMMAND.seek, position: 9000 }, Date.now(), guest.uid);
+        await denied(updateDoc(room(guest), { playback: { ...soughtInTalk, talk: { speaker: 'Alex' } } }));
+        await updateDoc(room(guest), { playback: soughtInTalk });
+
+        // Every command of a guest with every permission, which takes the rules the most steps.
+        await updateDoc(membership(owner, guest.uid), { permissions: { playPause: true, seek: true, text: true } });
+        let current = nextPlayback(soughtInTalk, { kind: COMMAND.play, position: 9000 }, Date.now(), owner.uid);
+        await updateDoc(room(owner), { playback: current });
+        for (const kind of [COMMAND.pause, COMMAND.play, COMMAND.seek, COMMAND.pause, COMMAND.seek]) {
+            const at = Date.now();
+            current = nextPlayback(current, memberPlaybackIntent(current, { kind, position: 60000 }, at), at, guest.uid);
+            await updateDoc(room(guest), { playback: current });
+        }
+
+        // A guest cannot take over while the host reports. The host can hand over, and get the role back.
+        const lead = (uid) => ({ host: uid, hostSince: serverTimestamp() });
+        await denied(updateDoc(room(guest), lead(guest.uid)));
+        await denied(updateDoc(room(owner), lead('stranger')));
+        await updateDoc(room(owner), lead(guest.uid));
+        await denied(updateDoc(room(owner), { bufferSeconds: 5 }));
+        await denied(updateDoc(room(owner), lead(owner.uid)));
+        await updateDoc(room(guest), { bufferSeconds: 5 });
+        await updateDoc(room(guest), lead(owner.uid));
 
         await deleteDoc(membership(guest));
         await denied(getDocFromServer(room(guest)));
@@ -357,7 +564,6 @@ test('Firestore enforces invite membership, independent playback grants and room
         await denied(getDocFromServer(room(guest)));
         await denied(getDocFromServer(photo(guest)));
         await denied(setDoc(photo(guest), picture(1000)));
-        await denied(setDoc(snow(guest, `${SNOW.ballPrefix}5`), ball));
         await deleteDoc(photo(guest));
         await denied(deleteDoc(membership(guest)));
         await denied(setDoc(membership(guest), newMember('Sam')));

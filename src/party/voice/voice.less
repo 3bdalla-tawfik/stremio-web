@@ -7,14 +7,9 @@ fieldset.voice.voice {
     display: flex;
     flex-direction: column;
     gap: 0.6rem;
-    margin: 1.25rem 0;
-    padding: 0.9rem 1rem;
-    border: 1px solid @line;
-    border-radius: 0.85rem;
-    background: #ffffff08;
+    border: 0;
 
-    legend { padding: 0 0.4rem; color: @muted; font-size: 0.8rem; }
-    small { color: @muted; font-size: 0.8rem; line-height: 1.4; }
+    small { color: @muted; font-size: 0.78rem; line-height: 1.4; }
 
     label {
         display: flex;
@@ -22,29 +17,19 @@ fieldset.voice.voice {
         gap: @row-gap;
     }
 
+    > label { justify-content: space-between; }
+
     .option {
-        justify-content: space-between;
         min-height: 2rem;
-        padding-left: 1.7rem;
+        padding-left: 0.8rem;
+        border-left: 2px solid @line-strong;
         color: @muted;
         animation: party-rise @rise-duration @ease-out;
     }
 
-    select { padding: 0.4rem 0.7rem; }
+    select { padding: 0.35rem 0.6rem; }
 
-    input[type='checkbox'] {
-        appearance: auto;
-        flex: none;
-        width: 1.1rem;
-        height: 1.1rem;
-        margin: 0;
-        padding: 0;
-        border: revert;
-        border-radius: revert;
-        background: revert;
-        accent-color: @accent-soft;
-        color-scheme: dark;
-    }
+    input[type='checkbox'] { .party-switch(); }
 
     .connection {
         display: flex;
@@ -52,8 +37,9 @@ fieldset.voice.voice {
         justify-content: space-between;
         gap: @row-gap;
         min-height: 2rem;
+        margin: 0;
 
-        button { flex: none; }
+        button { flex: none; padding: 0.35rem 0.75rem; font-size: 0.85rem; }
         .connected { color: @accent-soft; }
     }
 

@@ -1,0 +1,106 @@
+// Copyright (C) 2017-2026 Smart code 203358507
+
+@import (reference) '../styles.less';
+
+@speaking: #23a55a;
+@pill: #0c0a18c7;
+
+// The space between the player's title and control bar.
+.area {
+    position: absolute;
+    top: 5rem;
+    right: 1.5rem;
+    bottom: 8rem;
+    left: 1.5rem;
+    overflow: visible;
+    pointer-events: none;
+}
+
+.box {
+    position: absolute;
+    width: max-content;
+    max-width: 100%;
+    overflow: visible;
+    animation: voice-overlay-in 180ms @ease-out;
+
+    &.movable {
+        pointer-events: auto;
+        cursor: grab;
+        touch-action: none;
+
+        &:active { cursor: grabbing; }
+    }
+}
+
+// The app hides overflow on every element, which would cut off the speaking ring.
+// Sizes are in em, so the font size scales the whole list.
+.people {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5em;
+    overflow: visible;
+    color: @text;
+
+    // The app gives every element its own font size, which would undo the scaling.
+    * { font-size: inherit; }
+
+    li {
+        display: flex;
+        align-items: center;
+        gap: 0.5em;
+        overflow: visible;
+    }
+
+    .avatar {
+        position: relative;
+        display: grid;
+        flex: none;
+        place-items: center;
+        width: 2.5em;
+        height: 2.5em;
+        border-radius: 50%;
+        background: #5b4a78;
+        font-weight: 700;
+        transition: box-shadow 120ms;
+
+        img {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+    }
+
+    .name {
+        max-width: 14em;
+        padding: 0.25em 0.6em;
+        overflow: hidden;
+        border-radius: 0.5em;
+        background: @pill;
+        font-weight: 600;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        transition: box-shadow 120ms;
+    }
+
+    .speaking .avatar { box-shadow: 0 0 0 0.18em @speaking; }
+
+    &.avatars { flex-direction: row; }
+
+    &.compact {
+        gap: 0.3em;
+
+        .name { font-size: 0.85em; }
+        .speaking .name { box-shadow: inset 0.25em 0 0 @speaking; }
+    }
+}
+
+@keyframes voice-overlay-in {
+    from { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .box { animation: none; }
+}

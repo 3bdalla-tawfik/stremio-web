@@ -1,0 +1,14 @@
+{
+    "name": "stremio-party-bot",
+    "description": "Discord bot for Watch Party",
+    "private": true,
+    "license": "gpl-2.0",
+    "main": "index.js",
+    "engines": {
+        "node": "22"
+    },
+    "dependencies": {
+        "firebase-admin": "^14.7.0",
+        "firebase-functions": "^7.4.1"
+    }
+}

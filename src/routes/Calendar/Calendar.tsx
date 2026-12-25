@@ -5,6 +5,9 @@ import { useParams } from 'react-router';
 import { useMediaQuery, useProfile, withCoreSuspender } from 'stremio/common';
 import screenSizes from 'stremio/common/screen-sizes.less';
 import { MainNavBars, BottomSheet } from 'stremio/components';
+import { summarizeDays } from 'stremio/watchStats/model';
+import useWatchLog from 'stremio/watchStats/useWatchLog';
+import { StatsStrip } from './WatchStats';
 import Selector from './Selector';
 import Table from './Table';
 import List from './List';
@@ -23,6 +26,9 @@ const Calendar = () => {
     }), [year, month]);
     const calendar = useCalendar(urlParams);
     const profile = useProfile();
+    const watchLog = useWatchLog(profile.auth?.user._id);
+    const shownYear = calendar.selected?.year;
+    const watchedDays = useMemo(() => shownYear === undefined ? {} : summarizeDays(watchLog, String(shownYear)), [watchLog, shownYear]);
 
     const { toDayMonth } = useCalendarDate(profile);
 
@@ -43,6 +49,7 @@ const Calendar = () => {
                 profile.auth !== null ?
                     <div className={classNames(styles['content'], 'animation-fade-in')}>
                         <div className={styles['main']}>
+                            <StatsStrip log={watchLog} />
                             <Selector
                                 selected={calendar.selected}
                                 selectable={calendar.selectable}
@@ -50,6 +57,7 @@ const Calendar = () => {
                             />
                             <Table
                                 items={calendar.items}
+                                watchedDays={watchedDays}
                                 selected={selected}
                                 monthInfo={calendar.monthInfo}
                                 onChange={setSelected}
