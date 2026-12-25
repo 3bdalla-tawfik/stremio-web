@@ -26,7 +26,7 @@
 
 `getRecentEmojis`, `rememberEmoji` — `src/party/localPartySettings.ts` — the last six reaction emojis used on this device — `rememberEmoji(emoji)`
 
-`preparePhoto`, `validPhoto` — `src/party/photo.ts` — shrink a picked image to a JPEG data URL that fits a Firestore document — `await preparePhoto(file)`
+`preparePhoto`, `shrinkPhoto`, `validPhoto` — `src/party/photo.ts` — shrink a picked image to a JPEG data URL of at most 500 KB, and make its small version — `await preparePhoto(file)`
 
 `noise` — `src/party/snow/model.ts` — integer hash that gives the same input the same pseudo-random value from 0 to 1 — `noise(seed, step)`
 

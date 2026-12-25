@@ -18,7 +18,7 @@
 - `ReactionBursts.tsx` — `PARTICLES` randomizes size, delay, fall, sway, and spin; each burst removes itself after `REACTION.durationMs`. Toasts name the sender.
 - `reactions.less` — picker popover, falling-emoji keyframes, sender toasts; reduced motion hides particles and keeps a fading toast. The app hides overflow on every element, so `.picker` and the control bar's `.control-bar-buttons-container` set `overflow: visible` for the popover.
 - `PartyButton.tsx` — opens the party dialog from every navigation bar style (horizontal, floating, player).
-- `photo.ts` — `preparePhoto` re-encodes a picked image until it fits one Firestore document; `PHOTO` holds the limits that `firestore.rules` repeats.
+- `photo.ts` — `preparePhoto` re-encodes a picked image until it is within 500 KB; `PHOTO` holds the limits that `storage.rules` and `functions/constants.js` repeat. `savePhoto` in `firebaseRoom.ts` uploads the files and calls the `sharePhoto` function.
 - `MemberPhoto.tsx` — `MemberAvatar` (photo or initial), `PhotoControls` (own profile), and `PhotoViewer` (enlarged photo dialog).
 - `snow/model.ts` — pure snow rules. `isWinter` decides when snow appears; `depthAt`, `plough`, and `scoop` handle the snow on the bar; `ballPosition` and `snowmanPose` derive motion from time; `toss`, `findHit`, and `knock` handle sideways throws and hits; `findSupport` stacks balls; `claimSlot` reuses ball slots.
 - `snow/scene.ts` — `createSnowScene` runs the canvas: pointer gestures (`grab`, `drag`, `release`), hit testing that leaves the seek bar usable, easing of pushed snow, and `checkShots` for tosses.

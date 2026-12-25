@@ -21,6 +21,7 @@ export const BOT_PROBLEM = {
     noTitle: ['WATCH_PARTY_BOT_NO_TITLE', 'Pick a movie or episode before sharing.'],
     tooSoon: ['WATCH_PARTY_BOT_TOO_SOON', 'You just shared this. Wait a few seconds.'],
     noAccess: ['WATCH_PARTY_BOT_NO_ACCESS', 'The bot cannot post in the Discord server. Ask someone who manages it to type /setup again.'],
+    badPhoto: ['WATCH_PARTY_PHOTO_REFUSED', 'This photo was refused. Pick another picture.'],
 } as const;
 export type BotReason = keyof typeof BOT_PROBLEM;
 

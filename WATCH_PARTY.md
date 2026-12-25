@@ -22,10 +22,16 @@ Open apps offer a new version once its ZIP is in Firebase Storage. Install the G
 firebase deploy --only storage --project stremio-party-ba86f
 ```
 
+Set the bucket to delete party photos after a day, also once. This replaces any other lifecycle rules of the bucket.
+
+```powershell
+gcloud storage buckets update gs://stremio-party-ba86f.firebasestorage.app --lifecycle-file=storage.lifecycle.json --project stremio-party-ba86f
+```
+
 In Claude Code, `/release-update` does the steps below and asks before anything goes live.
 
 1. Raise the number in `desktop/version.txt`.
-2. If `firestore.rules` changed, deploy it.
+2. If `firestore.rules`, `storage.rules` or `functions/` changed, deploy them.
 3. Build the ZIP as shown above.
 4. Upload it.
 
@@ -41,7 +47,7 @@ Install Node.js 22 or later, pnpm 11, the Firebase CLI and Java for the emulator
 
 ```powershell
 pnpm install --frozen-lockfile
-firebase emulators:start --only auth,firestore --project demo-stremio-party
+firebase emulators:start --only auth,firestore,storage,functions --project demo-stremio-party
 ```
 
 Start the fork in another PowerShell window.
@@ -124,9 +130,9 @@ Deploy the rules again whenever `firestore.rules` changes, before anyone uses th
 
 ## Validate the party
 
-Run the tests with the emulators running. The bot tests also need `npm ci --prefix functions`.
+Run the tests with the emulators running. The bot and photo tests also need `npm ci --prefix functions`.
 
 ```powershell
 $env:PARTY_FIREBASE_EMULATOR = '1'
-node --test tests/party-sync.test.mjs tests/discord-bot.test.mjs tests/watch-stats.test.mjs
+node --test tests/party-sync.test.mjs tests/party-photos.test.mjs tests/discord-bot.test.mjs tests/watch-stats.test.mjs
 ```

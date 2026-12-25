@@ -5,5 +5,19 @@ service firebase.storage {
         match /releases/{file} {
             allow get: if true;
         }
+
+        // Members upload their own party photo. The sharePhoto function checks the party, then gives its members a link.
+        // The limit is 500 KB, as in src/party/photo.ts and functions/constants.js.
+        match /photos/{code}/{uid}/{file} {
+            function isOwner() {
+                return request.auth != null && request.auth.uid == uid;
+            }
+
+            allow create, update: if isOwner() && code.matches('^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}$')
+                && file in ['small.jpg', 'large.jpg']
+                && request.resource.size <= 500 * 1024 && request.resource.contentType == 'image/jpeg';
+
+            allow delete: if isOwner();
+        }
     }
 }

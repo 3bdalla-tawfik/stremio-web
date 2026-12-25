@@ -9,7 +9,7 @@
 - `src/routes/Player/Player.js` — `Player` routes play, pause, and seek through the active party and retains local playback controls outside it.
 - `src/routes/Player/useVideo.js` — `useVideo` observes position, buffering, and cache state and dispatches controls to the active video backend.
 - `src/party/FILE_INDEX.md` — room state, shared playback, and player integration.
-- `firestore.rules` — Firestore membership, room changes, playback grants, and expiry. `canSharePhoto` and `validPhoto` cover member photos; `validTalk` covers the speaker's name on talk pauses. `validRoomUpdate` picks one rule by the changed fields, because Firestore refuses requests that need more than 1000 expressions.
+- `firestore.rules` — Firestore membership, room changes, playback grants, and expiry. `validTalk` covers the speaker's name on talk pauses. `validRoomUpdate` picks one rule by the changed fields, because Firestore refuses requests that need more than 1000 expressions.
 - `src/routes/Player/useActivationClick.ts` — recognizes a click that only brought the window to the front, so `Player.onVideoClick` ignores it.
 - `desktop/PartyDesktop.cs` — `PartyDesktop.Run` finds Stremio 5, starts the bundled UI, and keeps the desktop process connected to it.
 - `desktop/StaticAppServer.cs` — `StaticAppServer` serves the packaged UI and limits requests to the local PC and the app directory.
@@ -18,7 +18,10 @@
 - `desktop/DiscordLogin.cs` — `Authorize` and `Renew` get Discord access with PKCE and store the refresh token encrypted.
 - `desktop/DiscordPipe.cs` — message framing for Discord's local pipe. `Ask` drops events, so use it only before subscribing.
 - `desktop/JoinLink.cs` — `Register` ties `stremio-party://` to this copy of the app; `HandOver` passes a party code to the open app. `StaticAppServer.PassLinkedParty` keeps it until the interface takes it.
-- `functions/index.js` — the four Firebase Functions: `discord` (slash commands), `linkDiscord`, `shareParty`, and `followParty` (room changes).
+- `functions/index.js` — the five Firebase Functions: `discord` (slash commands), `linkDiscord`, `shareParty`, `sharePhoto`, and `followParty` (room changes).
+- `functions/photos.js` — `sharePhoto` checks a member's uploaded files, deletes refused ones, and writes the links that the party sees.
+- `storage.rules` — who may upload and delete party photos, and the 500 KB limit. `storage.lifecycle.json` deletes photo files after a day.
+- `tests/party-photos.test.mjs` — photo limit, Storage rules, and `sharePhoto` checks.
 - `functions/commands.js` — command list and answers; `currentParty` finds the party shared last in a server.
 - `functions/sharing.js` — `linkApp` checks `/connect` codes, `shareParty` posts a party, `followRoom` records history and updates the message. `ShareProblem` reaches the person.
 - `functions/screenText.js` — `/text`: `readTextOptions` cleans the input, `isInParty` checks the sender's connected apps, `showText` writes one text at a time to the room.
@@ -42,5 +45,5 @@
 - `firestore.rules` — `watchStats` rules: access needs the account key, and keys cannot be listed.
 - `tests/watch-stats.test.mjs` — stats, streak, merging and rules checks.
 - `tests/party-sync.test.mjs` — timeline and Firebase rules regression checks.
-- `.claude/launch.json` — `party-emulators` (Firebase auth + Firestore emulators) and `party-dev` (webpack dev server with `PARTY_FIREBASE_EMULATOR=1` on port 8080) for local party testing in the browser pane.
+- `.claude/launch.json` — `party-emulators` (Firebase auth, Firestore, Storage and Functions emulators) and `party-dev` (webpack dev server with `PARTY_FIREBASE_EMULATOR=1` on port 8080) for local party testing in the browser pane.
 - `src/routes/Player/ControlBar/styles.less` — `.control-bar-buttons-container` uses `overflow: visible` so the party reaction popover can open above the bar (the app hides overflow globally).

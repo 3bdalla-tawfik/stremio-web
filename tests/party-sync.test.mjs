@@ -461,12 +461,11 @@ test('Firestore enforces invite membership, independent playback grants and room
         assert.equal((await getDocFromServer(membership(owner, guest.uid))).data().reaction.emoji, '🔥');
 
         const photo = (client, uid = client.uid) => doc(room(client), PHOTO.collection, uid);
-        const picture = (length) => ({ image: PHOTO.prefix.padEnd(length, 'A'), at: serverTimestamp() });
-        await denied(setDoc(photo(guest, owner.uid), picture(1000)));
-        await denied(setDoc(photo(guest), picture(PHOTO.maxLength + 1)));
-        await denied(setDoc(photo(guest), { image: 'https://example.com/a.jpg', at: serverTimestamp() }));
-        await setDoc(photo(guest), picture(PHOTO.maxLength));
-        assert.equal((await getDocFromServer(photo(owner, guest.uid))).data().image.length, PHOTO.maxLength);
+        // Only the sharePhoto function writes photo links. See party-photos.test.mjs.
+        const links = { small: 'https://example.com/a.jpg', large: 'https://example.com/a.jpg', at: serverTimestamp() };
+        await denied(setDoc(photo(guest), links));
+        await denied(setDoc(photo(guest), { image: `${PHOTO.prefix}AAAA`, at: serverTimestamp() }));
+        assert.equal((await getDocFromServer(photo(owner, guest.uid))).exists(), false);
         await denied(deleteDoc(photo(owner, guest.uid)));
 
         const titleChange = new Promise((resolve, reject) => {
@@ -563,7 +562,6 @@ test('Firestore enforces invite membership, independent playback grants and room
         await updateDoc(membership(owner, guest.uid), { status: MEMBER.kicked });
         await denied(getDocFromServer(room(guest)));
         await denied(getDocFromServer(photo(guest)));
-        await denied(setDoc(photo(guest), picture(1000)));
         await deleteDoc(photo(guest));
         await denied(deleteDoc(membership(guest)));
         await denied(setDoc(membership(guest), newMember('Sam')));

@@ -5,13 +5,14 @@ import {
     MEMBER, PERMISSION, cutDifference, formatLength, guestOnline, hostOnline,
     type Member, type Permission, type Room,
 } from './model';
+import type { SharedPhoto } from './photo';
 import styles from './members.less';
 
 type Props = {
     room: Room;
     uid: string;
     members: Record<string, Member>;
-    photos: Record<string, string>;
+    photos: Record<string, SharedPhoto>;
     disabled: boolean;
     now: () => number;
     onOpenPhoto: (photo: string, name: string) => void;
@@ -52,8 +53,8 @@ export default function MemberList({ room, uid: ownUid, members, photos, disable
                     <li key={uid}>
                         <div className={styles.person}>
                             <span className={`${styles.presence} ${online ? styles.online : ''}`} title={presence}>
-                                <MemberAvatar photo={photos[uid]} name={name} className={`${styles.avatar} ${leads ? styles.host : ''}`}
-                                    fallback={initialOf(name)} onOpen={() => onOpenPhoto(photos[uid], member.name)} />
+                                <MemberAvatar photo={photos[uid]?.small} name={name} className={`${styles.avatar} ${leads ? styles.host : ''}`}
+                                    fallback={initialOf(name)} onOpen={() => onOpenPhoto(photos[uid].large, member.name)} />
                             </span>
                             <span className={styles.name}>
                                 {name}{uid === ownUid ? t('WATCH_PARTY_YOU', { defaultValue: ' (you)' }) : ''}

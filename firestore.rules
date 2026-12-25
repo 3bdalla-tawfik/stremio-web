@@ -184,16 +184,6 @@ service cloud.firestore {
             return withinLifetime(room) && (ownedBy(room) || activeMember(code));
         }
 
-        function canSharePhoto(code) {
-            return openRoom(get(roomPath(code)).data) && activeMember(code);
-        }
-
-        function validPhoto(photo) {
-            return photo.keys().hasOnly(['image', 'at']) && photo.at == request.time
-                && photo.image is string && photo.image.size() <= 400000
-                && photo.image.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$');
-        }
-
         // The key is a hash of the person's Stremio account ID, which only their own app knows. Nobody can list keys.
         match /watchStats/{key}/devices/{entry} {
             function knowsKey() {
@@ -249,11 +239,9 @@ service cloud.firestore {
                         (freshPlayback(playback) && validMemberPlayback(code, room, playback)));
             }
 
+            // Links to files in Firebase Storage. Only the sharePhoto function writes them, after checking the files.
             match /photos/{uid} {
                 allow read: if request.auth != null && canView(code);
-
-                allow create, update: if request.auth != null && request.auth.uid == uid
-                    && canSharePhoto(code) && validPhoto(request.resource.data);
 
                 allow delete: if request.auth != null && request.auth.uid == uid;
             }

@@ -27,7 +27,7 @@ import {
     type Media, type Member, type PartyStatus, type Permissions, type PlaybackIntent, type Room,
 } from './model';
 import { MemberAvatar, PhotoControls, PhotoViewer } from './MemberPhoto';
-import { PhotoError, preparePhoto } from './photo';
+import { PhotoError, preparePhoto, type SharedPhoto } from './photo';
 import ReactionBursts, { type Burst } from './ReactionBursts';
 import DiscordPanel from './voice/DiscordPanel';
 import type { VoiceSettings } from './voice/model';
@@ -107,7 +107,7 @@ export function PartyProvider({ children }: React.PropsWithChildren) {
     const [movie, setMovie] = useState<Selection | null>(null);
     const [sharing, setSharing] = useState(false);
     const [failedSelection, setFailedSelection] = useState<string | null>(null);
-    const [photos, setPhotos] = useState<Record<string, string>>({});
+    const [photos, setPhotos] = useState<Record<string, SharedPhoto>>({});
     const [viewedPhoto, setViewedPhoto] = useState<{ photo: string; name: string } | null>(null);
     const [bursts, setBursts] = useState<Burst[]>([]);
     const [voice, setVoice] = useState(getVoiceSettings);

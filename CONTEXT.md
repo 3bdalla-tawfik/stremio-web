@@ -24,7 +24,7 @@ Each player reports the length of its video. A guest whose video is clearly long
 
 ## App updates
 
-The published ZIP is in Firebase Storage, and its version travels as metadata of that file, so the two cannot disagree. The Windows app checks it and offers the download when it is newer than `desktop/version.txt` was at build time. It does not install anything by itself. Anyone can read the ZIP, and no app can write to Storage.
+The published ZIP is in Firebase Storage, and its version travels as metadata of that file, so the two cannot disagree. The Windows app checks it and offers the download when it is newer than `desktop/version.txt` was at build time. It does not install anything by itself. Anyone can read the ZIP, and no app can change it.
 
 ## Christmas snow
 
@@ -52,7 +52,9 @@ A click on the video waits 500 ms (the Windows double-click time) before it play
 
 A person sets their name and photo once in the party dialog, with or without a party. Both are stored on the device and used in every party they create or join.
 
-The photo replaces their initial, and anyone in the party can click it to enlarge it. The device shrinks and re-encodes the picture as JPEG, which also removes metadata such as location. In a party it is stored in `watchParties/{code}/photos/{uid}`. Only its owner can change or remove it. Leaving the party removes that copy but keeps the one on the device. Kicked members' photos are hidden.
+The photo replaces their initial, and anyone in the party can click it to enlarge it. The device shrinks and re-encodes the picture as JPEG, which also removes metadata such as location. Only its owner can change or remove it. Leaving the party removes the shared copy but keeps the one on the device. Kicked members' photos are hidden.
+
+In a party, the photo is two JPEG files in Firebase Storage: a small one for the member list and a large one that loads when someone opens it. Each may be up to 500 KB. The app shrinks the picture to fit, Storage rules refuse larger uploads, and the `sharePhoto` function checks size, type, and membership again. Only then does the function write the links to `watchParties/{code}/photos/{uid}`, so the party never sees an unchecked photo. A link works for anyone who has it, but Firestore shows it only to the party, and it changes each time the photo is shared. Files are deleted a day after upload, which is longer than any party lasts. The copy on the device stays a data URL in local storage.
 
 ## Discord voice
 

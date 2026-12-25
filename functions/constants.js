@@ -125,9 +125,23 @@ const PROBLEM = {
     noTitle: 'noTitle',
     tooSoon: 'tooSoon',
     noAccess: 'noAccess',
+    badPhoto: 'badPhoto',
+};
+
+// Party photos in Firebase Storage. These must match src/party/photo.ts and storage.rules.
+const PHOTO = {
+    collection: 'photos',
+    folder: 'photos',
+    files: { small: 'small.jpg', large: 'large.jpg' },
+    type: 'image/jpeg',
+    maxBytes: 500 * 1024,
+    bucketSuffix: '.firebasestorage.app',
+    host: 'https://firebasestorage.googleapis.com',
+    // As long as a party can last.
+    cacheControl: 'private, max-age=43200',
 };
 
 module.exports = {
     BOT, CHAT_COMMAND, CINEMETA, COMMAND, COMPONENT, DISCORD, DISCORD_ERROR, EPHEMERAL, EVENT, GUILD_CONTEXT, INTERACTION, OPTION_TYPE, PARTY,
-    PERMISSION, PLAYBACK, POLL, POLL_OPTION, PROBLEM, RECAP, RELEASE, REPLY, SCHEDULE_OPTION, SETUP_OPTION, STORE, TEXT, TEXT_OPTION, TEXT_STYLE,
+    PERMISSION, PHOTO, PLAYBACK, POLL, POLL_OPTION, PROBLEM, RECAP, RELEASE, REPLY, SCHEDULE_OPTION, SETUP_OPTION, STORE, TEXT, TEXT_OPTION, TEXT_STYLE,
 };

@@ -1,12 +1,14 @@
 const { initializeApp } = require('firebase-admin/app');
 const { initializeFirestore } = require('firebase-admin/firestore');
+const { getStorage } = require('firebase-admin/storage');
 const { onDocumentUpdated } = require('firebase-functions/v2/firestore');
 const { HttpsError, onCall, onRequest } = require('firebase-functions/v2/https');
-const { defineSecret } =require('firebase-functions/params');
+const { defineSecret, projectID } = require('firebase-functions/params');
 const { runCommand, isPrivate } = require('./commands');
-const { BOT, DISCORD, EPHEMERAL, INTERACTION, PARTY, PROBLEM, REPLY } = require('./constants');
+const { BOT, DISCORD, EPHEMERAL, INTERACTION, PARTY, PHOTO, PROBLEM, REPLY } = require('./constants');
 const { answerNow, botClient, editAnswer, isFromDiscord } = require('./discord');
 const { say } = require('./messages');
+const { sharePhoto } = require('./photos');
 const { ShareProblem, followRoom, linkApp, shareParty } = require('./sharing');
 
 // REST starts faster than gRPC, and Discord waits only three seconds.
@@ -59,21 +61,28 @@ exports.discord = onRequest({ ...options, secrets: [botToken] }, async (request,
 });
 
 // Runs an app request and reports problems that the person can fix.
-const appCall = (action) => onCall({ ...options, secrets: [botToken] }, async ({ auth, data }) => {
+const answerApp = (action) => async ({ auth, data }) => {
     if (!auth) throw new HttpsError('unauthenticated', 'Sign in first.', { reason: PROBLEM.signIn });
     try {
-        return await action(database, botClient(botToken.value()), auth.uid, data?.code, Date.now());
+        return await action(auth.uid, data?.code, Date.now());
     } catch (failure) {
         if (failure instanceof ShareProblem) throw new HttpsError('failed-precondition', failure.reason, { reason: failure.reason });
         throw failure;
     }
-});
+};
+const botCall = (action) => onCall({ ...options, secrets: [botToken] },
+    answerApp((...details) => action(database, botClient(botToken.value()), ...details)));
 
-exports.linkDiscord = appCall(linkApp);
-exports.shareParty = appCall(async (...details) => {
+exports.linkDiscord = botCall(linkApp);
+exports.shareParty = botCall(async (...details) => {
     await shareParty(...details);
     return {};
 });
+exports.sharePhoto = onCall(options, answerApp(async (...details) => {
+    // The app uploads to this bucket by name, so the project's default bucket does not matter.
+    await sharePhoto(database, getStorage().bucket(`${projectID.value()}${PHOTO.bucketSuffix}`), ...details);
+    return {};
+}));
 
 exports.followParty = onDocumentUpdated(
     { ...options, document: `${PARTY.root}/{code}`, secrets: [botToken] },

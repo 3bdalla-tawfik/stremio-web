@@ -32,7 +32,7 @@ export const PARTY = {
     softDriftMs: 200,
     hardDriftMs: 1200,
     seekCooldownMs: 4000,
-    emulator: { projectId: 'demo-stremio-party', host: '127.0.0.1', authPort: 9099, firestorePort: 8081 },
+    emulator: { projectId: 'demo-stremio-party', host: '127.0.0.1', authPort: 9099, firestorePort: 8081, storagePort: 9199 },
 } as const;
 
 export const REACTION = {

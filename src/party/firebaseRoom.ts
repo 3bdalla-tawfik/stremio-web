@@ -2,12 +2,13 @@ import { FirebaseError, initializeApp, type FirebaseOptions } from 'firebase/app
 import { connectAuthEmulator, getAuth, signInAnonymously } from 'firebase/auth';
 import {
     FieldPath, collection, connectFirestoreEmulator, doc, getDocFromServer, getFirestore, increment, onSnapshot,
-    deleteDoc, runTransaction, serverTimestamp, setDoc, updateDoc, type DocumentData, type Timestamp,
+    deleteDoc, runTransaction, serverTimestamp, updateDoc, type DocumentData, type Timestamp,
 } from 'firebase/firestore';
 import { FunctionsError, connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
+import { StringFormat, connectStorageEmulator, deleteObject, getStorage, ref, uploadString } from 'firebase/storage';
 import backgroundInterval from 'stremio/common/backgroundInterval';
 import { BOT, BotError, readBotReason } from './discord/model';
-import { PHOTO, validPhoto } from './photo';
+import { PHOTO, PhotoError, readSharedPhoto, shrinkPhoto, validPhoto, type SharedPhoto } from './photo';
 import {
     COMMAND, MEMBER, NO_PERMISSIONS, PARTY, PARTY_CONFIGURATION_REQUIRED, canControl, canTakeOver, heartbeatDue, hostOnline, initialPlayback,
     memberPlaybackIntent, nextPlayback, partyCode, playbackOn, pointAt, positionAt, sameMedia,
@@ -23,6 +24,8 @@ type StoredRoom = Omit<Room, 'createdAt' | 'endedAt' | 'hostSince'> & {
 type StoredReaction = { emoji: string; at: Timestamp | null };
 type StoredMember = Omit<Member, 'lastSeen' | 'reaction'> & { lastSeen: Timestamp | null; reaction?: StoredReaction | null };
 type Start = { media: Media | null; position: number };
+
+const FILE_NOT_FOUND = 'storage/object-not-found';
 
 export const PARTY_UNAVAILABLE = 'This party is unavailable. It may have ended or expired.';
 
@@ -56,13 +59,17 @@ function initializeRoomClient() {
     const useEmulator = process.env.PARTY_FIREBASE_EMULATOR === '1';
     if (!config && !useEmulator) throw new Error(PARTY_CONFIGURATION_REQUIRED);
 
-    const { projectId, host, authPort, firestorePort } = PARTY.emulator;
+    const { projectId, host, authPort, firestorePort, storagePort } = PARTY.emulator;
     const options: FirebaseOptions = useEmulator ? { projectId, apiKey: projectId } : JSON.parse(config!);
     const app = initializeApp(options, PARTY.root);
     const auth = getAuth(app);
     const database = getFirestore(app);
     const functions = getFunctions(app, BOT.region);
+    const storage = getStorage(app, `gs://${options.projectId}.firebasestorage.app`);
+    storage.maxUploadRetryTime = PHOTO.timeoutMs;
+    storage.maxOperationRetryTime = PHOTO.timeoutMs;
     if (useEmulator) {
+        connectStorageEmulator(storage, host, storagePort);
         connectFunctionsEmulator(functions, host, BOT.emulatorPort);
         connectAuthEmulator(auth, `http://${host}:${authPort}`, { disableWarnings: true });
         connectFirestoreEmulator(database, host, firestorePort);
@@ -75,6 +82,7 @@ function initializeRoomClient() {
     const membersRef = (code: string) => collection(roomRef(code), PARTY.members);
     const memberRef = (code: string, uid: string) => doc(membersRef(code), uid);
     const photosRef = (code: string) => collection(roomRef(code), PHOTO.collection);
+    const photoFile = (code: string, uid: string, name: string) => ref(storage, `${PHOTO.folder}/${code}/${uid}/${name}`);
 
     async function identify() {
         await auth.authStateReady();
@@ -83,8 +91,8 @@ function initializeRoomClient() {
         return (await signingIn).user.uid;
     }
 
-    // Asks the Discord bot. Problems that the person can fix become a BotError.
-    async function askBot<Answer>(name: typeof BOT.link | typeof BOT.share, code: string) {
+    // Calls one of the app's Firebase Functions. Problems that the person can fix become a BotError.
+    async function callFunction<Answer>(name: typeof BOT.link | typeof BOT.share | typeof PHOTO.share, code: string) {
         await identify();
         try {
             return (await httpsCallable<{ code: string }, Answer>(functions, name)({ code })).data;
@@ -291,9 +299,9 @@ function initializeRoomClient() {
             });
         },
         // Returns the name of the connected Discord server.
-        linkDiscord: async (code: string) => (await askBot<{ server: string }>(BOT.link, code)).server,
+        linkDiscord: async (code: string) => (await callFunction<{ server: string }>(BOT.link, code)).server,
         async shareToDiscord(code: string) {
-            await askBot(BOT.share, code);
+            await callFunction(BOT.share, code);
         },
         setBuffer: (code: string, seconds: number) => updateDoc(roomRef(code), { bufferSeconds: seconds }),
         setName: (code: string, uid: string, name: string) => updateDoc(memberRef(code, uid), { name }),
@@ -326,16 +334,37 @@ function initializeRoomClient() {
             });
             return true;
         }),
-        watchPhotos(code: string, onPhotos: (photos: Record<string, string>) => void, onError: (error: Error) => void) {
+        watchPhotos(code: string, onPhotos: (photos: Record<string, SharedPhoto>) => void, onError: (error: Error) => void) {
             return onSnapshot(photosRef(code), (snapshot) => {
                 onPhotos(Object.fromEntries(snapshot.docs.flatMap((entry) => {
-                    const { image } = entry.data();
-                    return validPhoto(image) ? [[entry.id, image]] : [];
+                    const photo = readSharedPhoto(entry.data());
+                    return photo === null ? [] : [[entry.id, photo]];
                 })));
             }, onError);
         },
-        savePhoto: (code: string, uid: string, image: string) => setDoc(doc(photosRef(code), uid), { image, at: serverTimestamp() }),
-        removePhoto: (code: string, uid: string) => deleteDoc(doc(photosRef(code), uid)),
+        // Uploads the photo as JPEG files. The party sees them once the function has checked them.
+        async savePhoto(code: string, uid: string, image: string) {
+            if (!validPhoto(image)) throw new PhotoError('The image is too large.');
+            const { small, large } = PHOTO.files;
+            await Promise.all([
+                uploadString(photoFile(code, uid, small), await shrinkPhoto(image), StringFormat.DATA_URL),
+                uploadString(photoFile(code, uid, large), image, StringFormat.DATA_URL),
+            ]);
+            await callFunction(PHOTO.share, code);
+        },
+        // The document goes last, so a failed removal can be repeated.
+        async removePhoto(code: string, uid: string) {
+            const reference = doc(photosRef(code), uid);
+            if (!(await getDocFromServer(reference)).exists()) return;
+            await Promise.all(Object.values(PHOTO.files).map(async (name) => {
+                try {
+                    await deleteObject(photoFile(code, uid, name));
+                } catch (failure) {
+                    if (!(failure instanceof FirebaseError) || failure.code !== FILE_NOT_FOUND) throw failure;
+                }
+            }));
+            await deleteDoc(reference);
+        },
         setPermission: (code: string, uid: string, permission: Permission, enabled: boolean) =>
             updateDoc(memberRef(code, uid), `permissions.${permission}`, enabled),
         kick: (code: string, uid: string) => updateDoc(memberRef(code, uid), { status: MEMBER.kicked }),
