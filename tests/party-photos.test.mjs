@@ -5,7 +5,8 @@ import test from 'node:test';
 import { MEMBER, PARTY, partyCode } from '../src/party/model.ts';
 import { PHOTO, readSharedPhoto, validPhoto } from '../src/party/photo.ts';
 
-const load = createRequire(new URL('../functions/index.js', import.meta.url));
+// The functions live in stream-x, next to this project.
+const load = createRequire(new URL('../../stream-x/functions/index.js', import.meta.url));
 const constants = load('./constants');
 const { PROBLEM } = constants;
 
@@ -68,6 +69,12 @@ test('members share photos through Firebase Storage, and the function refuses ba
         await denied(upload(large, 10, { owner: 'someone-else' }));
         await denied(upload(large, 10, { type: 'text/html' }));
         await denied(upload('other.jpg', 10));
+        // Codes of stream-x have 10 characters. Its photos use the same bucket.
+        const inParty = (other) => client.ref(storage, `${PHOTO.folder}/${other}/${uid}/${small}`);
+        const picture = new Uint8Array(10).fill(1);
+        await client.uploadBytes(inParty('22ABCDEFGH'), picture, { contentType: PHOTO.type });
+        await client.deleteObject(inParty('22ABCDEFGH'));
+        await denied(client.uploadBytes(inParty('2ABCDEFGH'), picture, { contentType: PHOTO.type }));
         await upload(small, 10);
         await upload(large, PHOTO.maxBytes);
         await denied(client.getMetadata(client.ref(storage, path(large))));

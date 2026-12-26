@@ -20,7 +20,7 @@
 - `desktop/JoinLink.cs` — `Register` ties `stremio-party://` to this copy of the app; `HandOver` passes a party code to the open app. `StaticAppServer.PassLinkedParty` keeps it until the interface takes it.
 - `functions/index.js` — the five Firebase Functions: `discord` (slash commands), `linkDiscord`, `shareParty`, `sharePhoto`, and `followParty` (room changes).
 - `functions/photos.js` — `sharePhoto` checks a member's uploaded files, deletes refused ones, and writes the links that the party sees.
-- `storage.rules` — who may upload and delete party photos, and the 500 KB limit. `storage.lifecycle.json` deletes photo files after a day.
+- `storage.rules` — who may upload and delete party photos of this app and stream-x, and the 500 KB limit. `storage.lifecycle.json` deletes photo files after a day.
 - `tests/party-photos.test.mjs` — photo limit, Storage rules, and `sharePhoto` checks.
 - `functions/commands.js` — command list and answers; `currentParty` finds the party shared last in a server.
 - `functions/sharing.js` — `linkApp` checks `/connect` codes, `shareParty` posts a party, `followRoom` records history and updates the message. `ShareProblem` reaches the person.
@@ -34,7 +34,7 @@
 - `functions/register.js` — registers the commands and the function address with Discord.
 - `hosting/join.html`, `hosting/join.js` — the page behind **Watch together**, which opens the app.
 - `src/routes/Details/Actions/ShareToDiscord.tsx` — the title page button.
-- `tests/discord-bot.test.mjs` — bot checks with a stand-in for Discord.
+- `tests/discord-bot.test.mjs` — bot checks with a stand-in for Discord. Like `tests/party-photos.test.mjs`, it loads the functions from `../stream-x/functions`, so that project must sit next to this one.
 - `desktop/PlaybackLog.cs` — writes bounded local streaming diagnostics without URLs, invite codes, or credentials.
 - `desktop/package.ps1` — validates the cloud configuration, compiles the launcher, and creates the Windows ZIP.
 - `src/watchStats/model.ts` — pure rules for watch stats: `addSample` records time, `mergeLogs` adds up PCs, `summarizeYear` finds the party records, `partyStreak` counts days in a row.

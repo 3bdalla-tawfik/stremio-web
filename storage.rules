@@ -7,13 +7,14 @@ service firebase.storage {
         }
 
         // Members upload their own party photo. The sharePhoto function checks the party, then gives its members a link.
+        // Codes have 8 characters in this app and 10 in stream-x, which uses the same bucket.
         // The limit is 500 KB, as in src/party/photo.ts and functions/constants.js.
         match /photos/{code}/{uid}/{file} {
             function isOwner() {
                 return request.auth != null && request.auth.uid == uid;
             }
 
-            allow create, update: if isOwner() && code.matches('^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}$')
+            allow create, update: if isOwner() && code.matches('^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}([23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{2})?$')
                 && file in ['small.jpg', 'large.jpg']
                 && request.resource.size <= 500 * 1024 && request.resource.contentType == 'image/jpeg';
 

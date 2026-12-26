@@ -7,7 +7,8 @@ import { PARTY, initialPlayback, nextPlayback } from '../src/party/model.ts';
 import { TEXT, TEXT_STYLE, validScreenText } from '../src/party/text/model.ts';
 import { UPDATE } from '../src/party/update/model.ts';
 
-const load = createRequire(new URL('../functions/index.js', import.meta.url));
+// The bot also serves stream-x and lives in that project, next to this one.
+const load = createRequire(new URL('../../stream-x/functions/index.js', import.meta.url));
 const constants = load('./constants');
 const { definitions, runCommand } = load('./commands');
 const { findTimeZone, readMoment } = load('./planning');
@@ -38,13 +39,13 @@ test('the bot repeats the limits and problems of the app', () => {
 });
 
 test('/text cleans its input and offers only styles and lengths that the player knows', () => {
-    assert.deepEqual(constants.TEXT_STYLE, TEXT_STYLE);
+    assert.deepEqual(constants.SHARED_TEXT_STYLE, TEXT_STYLE);
     assert.equal(constants.TEXT.maxLength, TEXT.maxLength);
     assert.equal(constants.TEXT.maxSenderLength, TEXT.maxSenderLength);
     assert.deepEqual(constants.TEXT.secondChoices, TEXT.secondChoices);
     const [message, style, seconds] = definitions.find(({ name }) => name === COMMAND.text).options;
     assert.equal(message.required, true);
-    assert.deepEqual(style.choices.map(({ value }) => value), Object.values(TEXT_STYLE));
+    assert.deepEqual(style.choices.map(({ value }) => value), Object.values(constants.TEXT_STYLE));
     assert.deepEqual(seconds.choices.map(({ value }) => value), TEXT.secondChoices);
 
     assert.equal(cleanText('  hi\n\u202Ethere <a:party:123> '), 'hi there :party:');
